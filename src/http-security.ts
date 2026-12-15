@@ -145,3 +145,16 @@ export function accessLog(): RequestHandler {
     next();
   };
 }
+
+/** Conservative response headers; responses are never cached unless a route opts in (static icons do). */
+export function securityHeaders(): RequestHandler {
+  return (_req: Request, res: Response, next: NextFunction): void => {
+    res.set({
+      'Cache-Control': 'no-store',
+      'X-Content-Type-Options': 'nosniff',
+      'Referrer-Policy': 'no-referrer',
+      'X-Frame-Options': 'DENY',
+    });
+    next();
+  };
+}

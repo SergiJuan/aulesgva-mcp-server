@@ -193,3 +193,24 @@ describe('parseHostList', () => {
     expect(() => parseHostList(entry)).toThrow(/Invalid entry in AULES_MCP_ALLOWED_HOSTS/);
   });
 });
+
+describe('response headers', () => {
+  it('sends hardening headers, no-store by default, and keeps icons cacheable', async () => {
+    const server = createHttpApp({} as MoodleClient, cfg).listen(0, '127.0.0.1');
+    await new Promise((r) => server.once('listening', r));
+    const { port } = server.address() as AddressInfo;
+    const url = `http://127.0.0.1:${port}`;
+    const health = await fetch(`${url}/health`);
+    expect(health.headers.get('cache-control')).toBe('no-store');
+    expect(health.headers.get('x-content-type-options')).toBe('nosniff');
+    expect(health.headers.get('x-frame-options')).toBe('DENY');
+    expect(health.headers.get('referrer-policy')).toBe('no-referrer');
+    expect(health.headers.get('x-powered-by')).toBeNull();
+    const denied = await fetch(`${url}/mcp`, { method: 'POST' });
+    expect(denied.status).toBe(401);
+    expect(denied.headers.get('cache-control')).toBe('no-store');
+    const icon = await fetch(`${url}/icon.png`);
+    expect(icon.headers.get('cache-control')).toContain('max-age=86400');
+    server.close();
+  });
+});
