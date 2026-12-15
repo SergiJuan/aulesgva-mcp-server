@@ -1,0 +1,18 @@
+# Changelog
+
+All notable changes are documented here. Format based on [Keep a Changelog](https://keepachangelog.com/), versioning follows [SemVer](https://semver.org/).
+
+## [0.1.0] - 2026-12-15
+
+### Added
+
+- 37 tools: courses, deadlines, assignments (details, status, upload, save, submit, remove), quizzes (list, review), grades, completion, forums and announcements, notifications, messages, calendar, file download/read, read-only `aules_ws_call`.
+- 5 MCP prompts and a Claude skill.
+- stdio and Streamable HTTP transports with bearer-token auth and Docker support.
+- Text extraction for PDF, text, `.docx`, `.odt`, `.pptx`.
+
+### Security
+
+- Writes disabled by default; irreversible tools require a preview and `confirm=true`.
+- Automatic, deduplicated token renewal for calls, uploads and downloads; wrong credentials are never retried.
+- The token is only sent to the Aules origin; redirects on download are refused.
