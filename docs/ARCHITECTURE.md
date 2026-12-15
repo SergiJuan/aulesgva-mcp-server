@@ -47,3 +47,18 @@ test/               vitest (mocked Moodle)
 - **Stateless HTTP**: new server per request → trivially horizontally scalable, survives restarts; draft-area names are kept in a process-wide map only for previews.
 - **Writes gated twice** (env flag + `confirm`) because the tool caller is an LLM that may read hostile text in course content.
 - **Single user per deployment**: credentials come from env; multi-user would need per-request tokens (future work).
+
+## Session expiry
+
+Moodle web service tokens eventually expire or get revoked. `MoodleClient.authed()` wraps `call`, `upload` and `download`: on
+`invalidtoken`/`expiredtoken`/`requireloginerror` it logs in again with the configured NIA/password and retries the request once,
+so the user never sees a "session lost" prompt. Parallel requests share a single re-login. Wrong credentials are never retried (avoids
+account lockouts); network errors/5xx on login are retried with backoff. With only `AULES_TOKEN` (no password) expiry is reported clearly.
+
+## Security review (2026-12-15)
+
+- Secrets: `.env` is mode 600 and git-ignored; no secrets in tracked files or logs; `npm audit` clean.
+- The token is only sent to the Aules origin + base path; redirects during download are refused.
+- HTTP mode: bearer token (constant-time compare), refuses non-loopback binding without it.
+- Writes: off by default + confirm/preview; prompt-injection guidance in server instructions.
+- Residual risks: `?token=` URLs appear in proxy logs; with writes + local files enabled an injected prompt could upload a local file (keep both off in the cloud).

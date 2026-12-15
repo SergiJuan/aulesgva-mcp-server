@@ -49,12 +49,23 @@ export class MoodleClient {
   }
 
   /** Obtain (and cache) a web service token. */
-  async getToken(force = false): Promise<string> {
-    if (this.token && !force) return this.token;
-    if (!this.cfg.user || !this.cfg.password) {
-      throw new MoodleError(
-        'Token rejected and no user/password configured to refresh it.',
-        'invalidtoken',
+  async getToken(): Promise<string> {
+    if (this.token) return this.token;
+    return this.relogin();
+  }
+
+  private canRelogin(): boolean {
+    return !!(this.cfg.user && this.cfg.password);
+  }
+
+  /** Log in again (deduplicated across concurrent callers). */
+  private relogin(): Promise<string> {
+    if (!this.canRelogin()) {
+      return Promise.reject(
+        new MoodleError(
+          'The token is no longer valid and no user/password is configured to renew it.',
+          'invalidtoken',
+        ),
       );
     }
     this.loginInFlight ??= this.login().finally(() => (this.loginInFlight = undefined));
@@ -63,61 +74,91 @@ export class MoodleClient {
 
   private async login(): Promise<string> {
     log.debug('requesting web service token');
-    const res = await this.fetchImpl(`${this.cfg.baseUrl}/login/token.php`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams({
-        username: this.cfg.user ?? '',
-        password: this.cfg.password ?? '',
-        service: this.cfg.service,
-      }),
-      signal: AbortSignal.timeout(30_000),
-    });
-    const body = (await res.json()) as { token?: string; error?: string; errorcode?: string };
-    if (!body.token)
-      throw new MoodleError(body.error ?? 'Login failed', body.errorcode ?? 'invalidlogin');
-    this.token = body.token;
-    return body.token;
+    let lastErr: unknown;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        const res = await this.fetchImpl(`${this.cfg.baseUrl}/login/token.php`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/x-www-form-urlencoded' },
+          body: new URLSearchParams({
+            username: this.cfg.user ?? '',
+            password: this.cfg.password ?? '',
+            service: this.cfg.service,
+          }),
+          signal: AbortSignal.timeout(30_000),
+        });
+        if (res.status >= 500) throw new Error(`HTTP ${res.status}`);
+        const body = (await res.json()) as { token?: string; error?: string; errorcode?: string };
+        if (!body.token) {
+          // Wrong credentials are final: never hammer the login endpoint (could lock the account).
+          throw new MoodleError(
+            `Aules rejected the login: ${body.error ?? 'unknown error'}. Check AULES_USER / AULES_PASSWORD.`,
+            body.errorcode ?? 'invalidlogin',
+          );
+        }
+        this.token = body.token;
+        return body.token;
+      } catch (e) {
+        if (e instanceof MoodleError) throw e;
+        lastErr = e; // network hiccup / 5xx: wait and retry
+        await new Promise((r) => setTimeout(r, 500 * 2 ** attempt));
+      }
+    }
+    throw new MoodleError(
+      `Could not reach Aules to log in: ${(lastErr as Error).message}`,
+      'network',
+    );
+  }
+
+  /**
+   * Run `op` with the current token. If Aules says the token is invalid/expired, transparently
+   * log in again (once) and retry — the caller never sees the expiry.
+   */
+  private async authed<T>(op: (token: string) => Promise<T>): Promise<T> {
+    const used = await this.getToken();
+    try {
+      return await op(used);
+    } catch (e) {
+      if (!(e instanceof MoodleError) || !AUTH_ERRORS.has(e.errorcode) || !this.canRelogin())
+        throw e;
+      log.info('Aules token expired; logging in again');
+      // If another request already renewed the token, reuse it instead of logging in again.
+      if (this.token === used) this.token = undefined;
+      const fresh = this.token ?? (await this.relogin());
+      return op(fresh);
+    }
   }
 
   /** Call a Moodle web service function. */
-  async call<T = unknown>(
-    wsfunction: string,
-    params: Record<string, Param> = {},
-    retried = false,
-  ): Promise<T> {
-    const token = await this.getToken();
-    const body = new URLSearchParams([
-      ['wstoken', token],
-      ['wsfunction', wsfunction],
-      ['moodlewsrestformat', 'json'],
-      ...flattenParams(params),
-    ]);
-    const res = await this.limiter.run(() =>
-      this.fetchImpl(`${this.cfg.baseUrl}/webservice/rest/server.php`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/x-www-form-urlencoded' },
-        body,
-        signal: AbortSignal.timeout(60_000),
-      }),
-    );
-    if (!res.ok)
-      throw new MoodleError(
-        `HTTP ${res.status} calling ${wsfunction}`,
-        `http_${res.status}`,
-        wsfunction,
+  async call<T = unknown>(wsfunction: string, params: Record<string, Param> = {}): Promise<T> {
+    return this.authed(async (token) => {
+      const body = new URLSearchParams([
+        ['wstoken', token],
+        ['wsfunction', wsfunction],
+        ['moodlewsrestformat', 'json'],
+        ...flattenParams(params),
+      ]);
+      const res = await this.limiter.run(() =>
+        this.fetchImpl(`${this.cfg.baseUrl}/webservice/rest/server.php`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/x-www-form-urlencoded' },
+          body,
+          signal: AbortSignal.timeout(60_000),
+        }),
       );
-    const json = (await res.json()) as unknown;
-    if (json && typeof json === 'object' && !Array.isArray(json) && 'exception' in json) {
-      const e = json as { errorcode?: string; message?: string };
-      const code = e.errorcode ?? 'unknown';
-      if (!retried && AUTH_ERRORS.has(code) && this.cfg.user && this.cfg.password) {
-        await this.getToken(true);
-        return this.call<T>(wsfunction, params, true);
+      if (!res.ok)
+        throw new MoodleError(
+          `HTTP ${res.status} calling ${wsfunction}`,
+          `http_${res.status}`,
+          wsfunction,
+        );
+      const json = (await res.json()) as unknown;
+      if (json && typeof json === 'object' && !Array.isArray(json) && 'exception' in json) {
+        const e = json as { errorcode?: string; message?: string };
+        throw new MoodleError(e.message ?? 'Moodle error', e.errorcode ?? 'unknown', wsfunction);
       }
-      throw new MoodleError(e.message ?? 'Moodle error', code, wsfunction);
-    }
-    return json as T;
+      return json as T;
+    });
   }
 
   /** Current user id (cached); needed by many functions. */
@@ -130,46 +171,62 @@ export class MoodleClient {
 
   /** Upload a file into a (new or existing) draft area. Returns the draft itemid. */
   async upload(data: Buffer, filename: string, itemid = 0): Promise<UploadedFile> {
-    const token = await this.getToken();
-    const form = new FormData();
-    form.set('token', token);
-    form.set('filearea', 'draft');
-    form.set('itemid', String(itemid));
-    form.set('filepath', '/');
-    form.set('file_1', new Blob([new Uint8Array(data)]), filename);
-    const res = await this.fetchImpl(`${this.cfg.baseUrl}/webservice/upload.php`, {
-      method: 'POST',
-      body: form,
-      signal: AbortSignal.timeout(300_000),
+    return this.authed(async (token) => {
+      const form = new FormData();
+      form.set('token', token);
+      form.set('filearea', 'draft');
+      form.set('itemid', String(itemid));
+      form.set('filepath', '/');
+      form.set('file_1', new Blob([new Uint8Array(data)]), filename);
+      const res = await this.fetchImpl(`${this.cfg.baseUrl}/webservice/upload.php`, {
+        method: 'POST',
+        body: form,
+        signal: AbortSignal.timeout(300_000),
+      });
+      const json = (await res.json()) as
+        UploadedFile[] | { error?: string; errorcode?: string; exception?: string };
+      if (!Array.isArray(json))
+        throw new MoodleError(json.error ?? 'Upload failed', json.errorcode ?? 'uploadfailed');
+      const first = json[0];
+      if (!first) throw new MoodleError('Upload returned no file', 'uploadfailed');
+      return first;
     });
-    const json = (await res.json()) as UploadedFile[] | { error?: string; errorcode?: string };
-    if (!Array.isArray(json))
-      throw new MoodleError(json.error ?? 'Upload failed', json.errorcode ?? 'uploadfailed');
-    const first = json[0];
-    if (!first) throw new MoodleError('Upload returned no file', 'uploadfailed');
-    return first;
   }
 
   /** Download a Moodle file URL (as returned in fileurl fields) using the web service token. */
   async download(fileurl: string): Promise<Downloaded> {
-    const token = await this.getToken();
-    const url = new URL(fileurl);
-    if (!fileurl.startsWith(this.cfg.baseUrl)) {
+    const target = new URL(fileurl);
+    const base = new URL(this.cfg.baseUrl);
+    // The token must never leave Aules: same origin AND under the Aules base path.
+    if (
+      target.origin !== base.origin ||
+      !target.pathname.startsWith(base.pathname.replace(/\/$/, '') + '/')
+    ) {
       throw new MoodleError('Refusing to send the token to a host other than Aules.', 'badurl');
     }
-    url.pathname = url.pathname
-      .replace('/pluginfile.php', '/webservice/pluginfile.php')
-      .replace('/webservice/webservice/', '/webservice/');
-    url.searchParams.set('token', token);
-    const res = await this.limiter.run(() =>
-      this.fetchImpl(url, { signal: AbortSignal.timeout(300_000), redirect: 'follow' }),
-    );
-    if (!res.ok) throw new MoodleError(`HTTP ${res.status} downloading file`, `http_${res.status}`);
-    const contentType = res.headers.get('content-type') ?? 'application/octet-stream';
-    if (contentType.includes('application/json')) {
-      const j = (await res.json()) as { error?: string; errorcode?: string };
-      throw new MoodleError(j.error ?? 'Download refused', j.errorcode ?? 'downloadfailed');
-    }
-    return { data: Buffer.from(await res.arrayBuffer()), contentType };
+    return this.authed(async (token) => {
+      const url = new URL(fileurl);
+      url.pathname = url.pathname
+        .replace('/pluginfile.php', '/webservice/pluginfile.php')
+        .replace('/webservice/webservice/', '/webservice/');
+      url.searchParams.set('token', token);
+      const res = await this.limiter.run(() =>
+        this.fetchImpl(url, { signal: AbortSignal.timeout(300_000), redirect: 'manual' }),
+      );
+      if (res.status >= 300 && res.status < 400) {
+        throw new MoodleError(
+          'Unexpected redirect while downloading (refusing to follow with the token).',
+          'badredirect',
+        );
+      }
+      if (!res.ok)
+        throw new MoodleError(`HTTP ${res.status} downloading file`, `http_${res.status}`);
+      const contentType = res.headers.get('content-type') ?? 'application/octet-stream';
+      if (contentType.includes('application/json')) {
+        const j = (await res.json()) as { error?: string; errorcode?: string };
+        throw new MoodleError(j.error ?? 'Download refused', j.errorcode ?? 'downloadfailed');
+      }
+      return { data: Buffer.from(await res.arrayBuffer()), contentType };
+    });
   }
 }

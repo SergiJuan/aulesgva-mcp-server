@@ -20,7 +20,7 @@ if (!tool) {
   console.log(prompts.length, 'prompts:', prompts.map((p) => p.name).join(', '));
 } else {
   const r = await client.callTool({ name: tool, arguments: args ? JSON.parse(args) : {} });
-  for (const c of r.content) console.log(c.type === 'text' ? c.text.slice(0, 3500) : `[${c.type}]`);
+  for (const c of r.content) console.log(c.type === 'text' ? c.text : `[${c.type}]`);
   if (r.isError) console.log('(isError)');
 }
 await client.close();
