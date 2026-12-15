@@ -6,7 +6,7 @@ All notable changes are documented here. Format based on [Keep a Changelog](http
 
 ### Added
 
-- Server icon and website in the MCP `serverInfo`, plus `/favicon.ico`, `/icon.png` and a landing page in HTTP mode.
+- Server icon (the project logo) and website in the MCP `serverInfo`, plus a multi-size `/favicon.ico`, `/icon.png`, `/icon-512.png`, `/apple-touch-icon.png` and a landing page in HTTP mode.
 - Docker: hardened image, Compose variants for Caddy (HTTPS) and Cloudflare Tunnel, GHCR publishing workflow and a container smoke test in CI.
 - `docs/TROUBLESHOOTING.md` and a full deployment guide (Docker, systemd, nginx/Caddy/Traefik).
 

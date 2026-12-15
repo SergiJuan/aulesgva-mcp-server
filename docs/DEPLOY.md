@@ -148,6 +148,10 @@ Pick your client in [docs/clients](clients/). In short:
 - **Clients that can send headers** (Claude Code, MCP Inspector, most editors): URL `https://aules.example.com/mcp` + header `Authorization: Bearer <token>`.
 - **URL-only forms** (Claude on the web/mobile, ChatGPT connectors): `https://aules.example.com/mcp?token=<token>`. The token then shows up in any URL logging — keep access logs off for this host and rotate the token if it leaks.
 
+### Connector icon
+
+The server announces the project logo (`assets/logo.png`) in its MCP `serverInfo.icons` and serves it at `/favicon.ico` (multi-size), `/icon.png`, `/icon-512.png` and `/apple-touch-icon.png`, with the matching `<link rel="icon">` tags on `/`. Clients that show a connector icon use one of these. Some only read the icon when the connector is added, so remove and re-add it after deploying. To use your own image, replace the files in `assets/` (keep the names).
+
 ## 5. Operate it
 
 | Task                  | Command                                                                     |
