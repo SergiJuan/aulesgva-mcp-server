@@ -2,6 +2,13 @@
 
 All notable changes are documented here. Format based on [Keep a Changelog](https://keepachangelog.com/), versioning follows [SemVer](https://semver.org/).
 
+## [Unreleased]
+
+### Changed
+
+- README and docs are now client-agnostic, with setup guides per client in `docs/clients/` (Claude Desktop, Claude Code, ChatGPT, editors, generic).
+- Added `mcpName` for the MCP Registry.
+
 ## [0.1.0] - 2026-12-15
 
 ### Added
