@@ -161,6 +161,7 @@ All optional, set in `.env`:
 - `AULES_MCP_ALLOWED_IPS=160.79.104.0/21,153.61.208.0/20` only lets Anthropic's outbound ranges in (see Anthropic's IP address page). Pair it with `AULES_MCP_TRUST_PROXY=<your proxy's IP>` (or `loopback`) so the real client IP behind the proxy is used; `true` is refused.
 - `AULES_MCP_RATE_LIMIT_PER_MINUTE` (default 120) throttles each client IP, including token guessing.
 - Each request is logged (IP, path, status, MCP method and tool name) without the query string, headers or arguments.
+- For a Docker host (Proxmox/Dockge) with Caddy on another machine, see [DEPLOY-PROXMOX.md](DEPLOY-PROXMOX.md).
 
 ## 5. Operate it
 
