@@ -20,6 +20,7 @@ const cfg = {
   allowQueryToken: false,
   allowedHosts: [],
   allowedIps: [],
+  rateLimitPerMinute: 120,
 } as Config;
 
 describe('http transport', () => {

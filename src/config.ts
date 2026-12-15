@@ -33,6 +33,7 @@ const schema = z.object({
   AULES_MCP_ALLOWED_HOSTS: z.string().optional(),
   AULES_MCP_ALLOWED_IPS: z.string().optional(),
   AULES_MCP_TRUST_PROXY: z.string().optional(),
+  AULES_MCP_RATE_LIMIT_PER_MINUTE: z.coerce.number().int().min(1).max(10_000).default(120),
   LOG_LEVEL: z.enum(['debug', 'info', 'warn', 'error', 'silent']).default('info'),
 });
 
@@ -58,6 +59,8 @@ export interface Config {
   allowedIps: string[];
   /** Express `trust proxy` value (e.g. `loopback` or the reverse proxy's IP) so the real client IP is used. */
   trustProxy?: string;
+  /** Maximum HTTP requests per client IP per minute. */
+  rateLimitPerMinute: number;
   logLevel: 'debug' | 'info' | 'warn' | 'error' | 'silent';
 }
 
@@ -110,6 +113,7 @@ export function loadConfig(
     allowedHosts: parseHostList(e.AULES_MCP_ALLOWED_HOSTS),
     allowedIps: parseIpList(e.AULES_MCP_ALLOWED_IPS),
     trustProxy: parseTrustProxy(e.AULES_MCP_TRUST_PROXY),
+    rateLimitPerMinute: e.AULES_MCP_RATE_LIMIT_PER_MINUTE,
     logLevel: e.LOG_LEVEL,
   };
 }

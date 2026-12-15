@@ -8,6 +8,7 @@ import {
   normalizeIp,
   parseIpList,
   parseTrustProxy,
+  rateLimit,
 } from '../src/http-security.js';
 import { createHttpApp } from '../src/http.js';
 import type { Config } from '../src/config.js';
@@ -117,6 +118,7 @@ describe('IP allowlist through the HTTP app', () => {
     allowedHosts: [],
     allowedIps: ['160.79.104.0/21'],
     trustProxy: 'loopback',
+    rateLimitPerMinute: 120,
   } as Config;
 
   const status = (port: number, forwardedFor?: string) =>
@@ -143,5 +145,60 @@ describe('IP allowlist through the HTTP app', () => {
     // No header: the peer itself is loopback (health check).
     expect(await status(port)).toBe(200);
     server.close();
+  });
+});
+
+describe('rateLimit', () => {
+  /** App whose client IP comes from the x-test-ip header and whose clock is controllable. */
+  async function start(limit: number, clock: { t: number }, maxClients?: number) {
+    const app = express();
+    app.use((req, _res, next) => {
+      Object.defineProperty(req, 'ip', { value: req.header('x-test-ip') });
+      next();
+    });
+    app.use(rateLimit(limit, () => clock.t, maxClients));
+    app.get('/', (_req, res) => void res.json({ ok: true }));
+    const server = app.listen(0, '127.0.0.1');
+    await new Promise((r) => server.once('listening', r));
+    const { port } = server.address() as AddressInfo;
+    const hit = (ip: string) =>
+      fetch(`http://127.0.0.1:${port}/`, { headers: { 'x-test-ip': ip } });
+    return { hit, close: () => server.close() };
+  }
+
+  it('allows up to the limit per IP per minute, then returns 429 with Retry-After', async () => {
+    const clock = { t: 1_000_000 };
+    const { hit, close } = await start(2, clock);
+    expect((await hit('1.1.1.1')).status).toBe(200);
+    expect((await hit('1.1.1.1')).status).toBe(200);
+    const limited = await hit('1.1.1.1');
+    expect(limited.status).toBe(429);
+    expect(limited.headers.get('retry-after')).toBe('60');
+    expect(await limited.json()).toEqual({
+      jsonrpc: '2.0',
+      error: { code: -32001, message: 'Too many requests' },
+      id: null,
+    });
+    // Another client is unaffected.
+    expect((await hit('2.2.2.2')).status).toBe(200);
+
+    clock.t += 59_999;
+    const late = await hit('1.1.1.1');
+    expect(late.status).toBe(429);
+    expect(late.headers.get('retry-after')).toBe('1');
+
+    clock.t += 1; // the window has passed
+    expect((await hit('1.1.1.1')).status).toBe(200);
+    close();
+  });
+
+  it('forgets everyone when too many distinct clients are tracked', async () => {
+    const { hit, close } = await start(1, { t: 0 }, 2);
+    expect((await hit('1.1.1.1')).status).toBe(200);
+    expect((await hit('1.1.1.1')).status).toBe(429);
+    expect((await hit('2.2.2.2')).status).toBe(200);
+    expect((await hit('3.3.3.3')).status).toBe(200); // bound reached: tracking resets
+    expect((await hit('1.1.1.1')).status).toBe(200);
+    close();
   });
 });

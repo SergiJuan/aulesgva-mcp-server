@@ -82,3 +82,32 @@ export function ipAllowlist(entries: string[]): RequestHandler {
     jsonRpcError(res, 403, 'Forbidden');
   };
 }
+
+const WINDOW_MS = 60_000;
+/** Bound on tracked clients so a flood of spoofed sources cannot grow memory. */
+const MAX_TRACKED_CLIENTS = 10_000;
+
+/** At most `limitPerMinute` requests per client IP per minute; the rest get 429 with Retry-After. */
+export function rateLimit(
+  limitPerMinute: number,
+  now: () => number = Date.now,
+  maxClients: number = MAX_TRACKED_CLIENTS,
+): RequestHandler {
+  const clients = new Map<string, { count: number; windowStart: number }>();
+  return (req: Request, res: Response, next: NextFunction): void => {
+    const ip = normalizeIp(req.ip);
+    const time = now();
+    let entry = clients.get(ip);
+    if (entry === undefined || time - entry.windowStart >= WINDOW_MS) {
+      if (entry === undefined && clients.size >= maxClients) clients.clear();
+      entry = { count: 0, windowStart: time };
+      clients.set(ip, entry);
+    }
+    entry.count += 1;
+    if (entry.count <= limitPerMinute) return next();
+    const retryAfter = Math.max(1, Math.ceil((entry.windowStart + WINDOW_MS - time) / 1000));
+    log.warn('rate limit exceeded', { ip });
+    res.set('Retry-After', String(retryAfter));
+    jsonRpcError(res, 429, 'Too many requests');
+  };
+}

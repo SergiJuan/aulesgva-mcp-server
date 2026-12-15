@@ -20,6 +20,7 @@ const baseCfg: Config = {
   allowQueryToken: false,
   allowedHosts: [],
   allowedIps: [],
+  rateLimitPerMinute: 120,
 };
 
 const assignment = {
