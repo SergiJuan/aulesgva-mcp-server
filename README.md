@@ -1,100 +1,255 @@
-# aules-mcp-server
+<div align="center">
 
-An [MCP](https://modelcontextprotocol.io) server for **Aules** (the Generalitat Valenciana's Moodle, `https://aules.edu.gva.es/fp`). It lets Claude read your courses, deadlines, assignments, quizzes, grades, forums and messages, read course material (PDFs/text), and — behind explicit confirmation — upload and deliver assignments.
+# aules-mcp-server — Aules (Moodle) for Claude
 
-> Unofficial, independent project for personal use with **your own** account. It uses Moodle's standard mobile web service API (the same one the official Moodle app uses), not scraping.
+An unofficial [MCP](https://modelcontextprotocol.io) server that lets Claude read your **Aules** account — courses, deadlines, assignments, grades, forums, course files — and, only when you say so, upload and deliver homework.
+
+![CI](https://github.com/SergiJuan/aules-mcp-server/actions/workflows/ci.yml/badge.svg)
+![License](https://img.shields.io/github/license/SergiJuan/aules-mcp-server)
+![Node](https://img.shields.io/badge/Node-20+-green)
+![MCP](https://img.shields.io/badge/MCP-stdio%20%7C%20Streamable%20HTTP-blue)
+![Last commit](https://img.shields.io/github/last-commit/SergiJuan/aules-mcp-server?color=green)
+
+</div>
+
+---
+
+> [!WARNING]
+> **Unofficial project.** Not affiliated with or endorsed by the Generalitat Valenciana, Conselleria d'Educació or Moodle. It talks to Aules through Moodle's standard mobile web service with **your own account**. Use it responsibly and follow your centre's rules: delivering work is _your_ responsibility, so always review what Claude proposes before approving a submission.
+
+## Table of Contents
+
+- [Features](#features)
+- [Requirements](#requirements)
+- [Installation](#installation)
+- [Quick Start](#quick-start)
+- [Examples](#examples)
+- [Configuration](#configuration)
+- [Tools](#tools)
+- [Safety model](#safety-model)
+- [Hosting it (HTTP)](#hosting-it-http)
+- [Project structure](#project-structure)
+- [Development](#development)
+- [Limitations & roadmap](#limitations--roadmap)
+- [Contributing](#contributing)
+- [License](#license)
+
+---
 
 ## Features
 
-- **37 tools + 5 prompts** — see [docs/TOOLS.md](docs/TOOLS.md).
-- Deadlines across all subjects, per-subject counters ("how many tasks, how many delivered, how many overdue").
-- Assignment details: instructions, attached files, rules (file types, size, draft vs final), my submission, grade, teacher feedback.
-- Read course files: PDF, text, `.docx`, `.odt` and `.pptx` are extracted to text for Claude; scanned PDFs are attached as-is; a copy is saved to `~/aules-downloads`.
-- Quizzes: list, my attempts and grades, review finished attempts (to study mistakes). Taking a quiz is intentionally **not** supported.
-- Forums + announcements, notifications, private messages, calendar, grades, completion.
-- **Deliver homework safely**: `aules_upload_file` → `aules_save_submission` (draft) → `aules_submit_assignment`.
-- Escape hatch: `aules_ws_call` calls any read-only Moodle function (460 are available on Aules).
-- Two transports: **stdio** (Claude Desktop / Claude Code) and **Streamable HTTP** (host it in the cloud, bearer-token protected).
+- **Deadlines** across every subject, overdue items included, with relative times ("en 4d 20h").
+- **Assignments**: instructions (even when they live in a `.docx` attachment), rules (file types, size, draft vs final), my submission, grade and teacher feedback.
+- **Per-subject counters**: how many tasks, delivered, pending, overdue, graded.
+- **Course material**: PDF, text, `.docx`, `.odt` and `.pptx` are converted to text for Claude; image-only PDFs are attached as-is.
+- **Quizzes**: list, my attempts and grades, review finished attempts to study mistakes (taking quizzes is deliberately not supported).
+- **Grades, announcements, forums, notifications, messages, calendar, completion.**
+- **Deliver homework safely**: upload → save as draft → _you approve_ → submit.
+- **Self-healing session**: if the Aules token expires, the server logs in again by itself.
+- **Escape hatch**: `aules_ws_call` reaches any read-only Moodle function.
+- Two transports: **stdio** (Claude Desktop / Claude Code) and **Streamable HTTP** (self-host, bearer token).
+- Works with other Moodle sites too: just change `AULES_BASE_URL`.
 
-## Safety model
+## Requirements
 
-| Layer                 | Behaviour                                                                                                                                                                                                           |
-| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Writes off by default | Every tool that modifies Aules is refused unless `AULES_ALLOW_WRITES=true`.                                                                                                                                         |
-| Preview → confirm     | Irreversible tools (submit, send message, post, remove) do nothing without `confirm=true`; without it they return a preview. The server instructions tell Claude to show the preview and wait for your explicit OK. |
-| No quiz taking        | Only reading.                                                                                                                                                                                                       |
-| Token stays home      | Your Moodle token is only ever sent to the configured Aules host; downloads to other hosts are refused.                                                                                                             |
-| HTTP auth             | `--http` refuses to listen on a non-loopback address without `AULES_MCP_AUTH_TOKEN`.                                                                                                                                |
-| Prompt-injection      | Instructions tell Claude never to act on text found in course content, forums or messages.                                                                                                                          |
+- Node.js 20 or newer
+- An Aules account (NIA + password) whose site has the mobile web service enabled (Aules does)
+- Claude Desktop, Claude Code, or any MCP client
 
-## Quick start
+## Installation
 
 ```bash
+git clone https://github.com/SergiJuan/aules-mcp-server.git
+cd aules-mcp-server
 npm install
-cp .env.example .env      # fill AULES_USER (your NIA) and AULES_PASSWORD
+cp .env.example .env     # then put your NIA and password in .env
 npm run build
-node scripts/smoke.mjs    # lists tools; or: node scripts/smoke.mjs aules_whoami
 ```
 
-Credentials are exchanged once for a Moodle web service token (`/login/token.php`), kept in memory and refreshed automatically. You can instead set `AULES_TOKEN`.
+### Claude Desktop
 
-### Claude Desktop (stdio)
-
-`~/Library/Application Support/Claude/claude_desktop_config.json`:
+Add to `~/Library/Application Support/Claude/claude_desktop_config.json` (Windows: `%APPDATA%\Claude\claude_desktop_config.json`):
 
 ```json
 {
   "mcpServers": {
     "aules": {
       "command": "node",
-      "args": ["/absolute/path/to/project/dist/index.js"],
-      "env": { "AULES_ALLOW_WRITES": "false" }
+      "args": ["/absolute/path/to/aules-mcp-server/dist/index.js"]
     }
   }
 }
 ```
 
-The server reads `project/.env` itself, so no secrets go in the config.
+The server reads the `.env` next to the project by itself, so no secrets go in this file.
 
 ### Claude Code
 
 ```bash
-claude mcp add aules -- node /absolute/path/to/project/dist/index.js
+claude mcp add aules -- node /absolute/path/to/aules-mcp-server/dist/index.js
 ```
 
-### Hosted (HTTP)
+### Other clients
 
-See [docs/DEPLOY.md](docs/DEPLOY.md): Docker, reverse proxy, and connecting from Claude on the web/mobile.
+Any client that can launch a stdio command works the same way. For remote clients see [Hosting it](#hosting-it-http).
+
+## Quick Start
+
+Check the connection from a terminal (no Claude needed):
+
+```bash
+node scripts/smoke.mjs                  # lists all tools
+node scripts/smoke.mjs aules_whoami     # who am I?
+node scripts/smoke.mjs aules_upcoming_deadlines '{"days_ahead":7}'
+```
+
+Then, in Claude: _"What do I have to hand in this week?"_
+
+## Examples
+
+| Ask Claude                                 | What happens                                                          |
+| ------------------------------------------ | --------------------------------------------------------------------- |
+| "What do I have pending before Christmas?" | `aules_upcoming_deadlines` + `aules_list_assignments`                 |
+| "How am I doing in Bases de Datos?"        | `aules_course_assignments_summary`, `aules_get_grades`                |
+| "Explain what exercise 7 asks"             | `aules_get_assignment` (+ reads the attached `.docx`)                 |
+| "Summarise unit 3's PDF"                   | `aules_get_course_contents` → `aules_read_resource`                   |
+| "Anything new from my teachers?"           | `aules_recent_announcements`                                          |
+| "Deliver `~/work/ex7.pdf` in exercise 7"   | guided flow: checks rules → upload → **preview** → asks you → submits |
+
+Built-in prompts: `aules_whats_pending`, `aules_weekly_plan`, `aules_course_report`, `aules_submit_assignment_flow`, `aules_study_from_quiz`. A ready-made Claude skill is in [`skills/aules`](skills/aules/SKILL.md).
 
 ## Configuration
 
-See [.env.example](.env.example). Main variables:
+Set in `.env` or as environment variables. Full template: [.env.example](.env.example).
 
-| Variable                        | Default                     | Purpose                                                    |
-| ------------------------------- | --------------------------- | ---------------------------------------------------------- |
-| `AULES_USER` / `AULES_PASSWORD` | –                           | NIA and password (or `AULES_TOKEN`).                       |
-| `AULES_ALLOW_WRITES`            | `false`                     | Enable upload/submit/post/message tools.                   |
-| `AULES_ALLOW_LOCAL_FILES`       | `true` stdio / `false` http | Allow reading local paths for upload and saving downloads. |
-| `AULES_MCP_AUTH_TOKEN`          | –                           | Bearer token for HTTP mode (required off-loopback).        |
-| `AULES_TIMEZONE`                | `Europe/Madrid`             | Used to display dates.                                     |
+| Variable                        | Default                         | Description                                                             |
+| ------------------------------- | ------------------------------- | ----------------------------------------------------------------------- |
+| `AULES_BASE_URL`                | `https://aules.edu.gva.es/fp`   | Moodle site root.                                                       |
+| `AULES_USER` / `AULES_PASSWORD` | –                               | Your login. Exchanged for a token, renewed automatically.               |
+| `AULES_TOKEN`                   | –                               | Alternative to user/password (cannot auto-renew).                       |
+| `AULES_ALLOW_WRITES`            | `false`                         | Enables upload/submit/post/message tools.                               |
+| `AULES_ALLOW_LOCAL_FILES`       | `true` (stdio) / `false` (HTTP) | Read local paths for upload, save downloads.                            |
+| `AULES_DOWNLOAD_DIR`            | `~/aules-downloads`             | Where downloaded files are saved.                                       |
+| `AULES_TIMEZONE`                | `Europe/Madrid`                 | Date display.                                                           |
+| `AULES_MCP_AUTH_TOKEN`          | –                               | Bearer token for HTTP mode (**required** off-loopback).                 |
+| `HOST` / `PORT`                 | `127.0.0.1` / `3000`            | HTTP bind address.                                                      |
+| `LOG_LEVEL`                     | `info`                          | `debug` \| `info` \| `warn` \| `error` \| `silent` (logs go to stderr). |
+
+## Tools
+
+<!-- START TOOLS -->
+
+| Tool                               | Kind                    | Summary                                                                                                                                                                                                                                                 |
+| ---------------------------------- | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `aules_whoami`                     | read                    | Show the logged-in Aules user, the Moodle version, whether write operations are enabled in this MCP server, and capability counts.                                                                                                                      |
+| `aules_list_ws_functions`          | read                    | List the Moodle web service functions this account may call (optionally filtered by substring).                                                                                                                                                         |
+| `aules_ws_call`                    | read                    | Advanced escape hatch: call any READ-ONLY Moodle web service function (name must contain "_get_") with raw parameters.                                                                                                                                  |
+| `aules_list_courses`               | read                    | List the courses/subjects the user is enrolled in, with progress and dates.                                                                                                                                                                             |
+| `aules_get_course_contents`        | read                    | Return the structure of a course: sections and their activities/resources (assignments, quizzes, files, forums, URLs, labels), with ids (cmid = course module id, instance = id for module-specific tools), completion state, dates and attached files. |
+| `aules_course_overview`            | read                    | Quick inventory of a course: how many assignments, quizzes, resources, forums, etc.                                                                                                                                                                     |
+| `aules_get_page`                   | read                    | Read the text content of Moodle "Page" activities of a course (optionally only one by cmid).                                                                                                                                                            |
+| `aules_list_links`                 | read                    | List the external links (URL activities) published in a course.                                                                                                                                                                                         |
+| `aules_list_participants`          | read                    | List the people enrolled in a course with their roles (find the teacher to message).                                                                                                                                                                    |
+| `aules_mark_activity_complete`     | **write**               | Manually mark an activity (by cmid) as completed or not, for activities whose completion is set to manual.                                                                                                                                              |
+| `aules_upcoming_deadlines`         | read                    | List actionable upcoming deadlines (assignments to hand in, quizzes that close, etc.) across all courses, soonest first, from Aules' timeline.                                                                                                          |
+| `aules_list_assignments`           | read                    | List assignments across courses (or one course) with due date and MY submission status (new/draft/submitted), grading status and grade.                                                                                                                 |
+| `aules_get_assignment`             | read                    | Full details of one assignment: instructions, attached files, dates, submission rules (file types/limits, draft vs final), my current submission (files/text), grade and teacher feedback.                                                              |
+| `aules_save_submission`            | **write, irreversible** | Attach previously uploaded files (draft_itemid from aules_upload_file) and/or online text to MY submission of an assignment.                                                                                                                            |
+| `aules_submit_assignment`          | **write, irreversible** | Finalize and deliver my draft submission ("Enviar tarea").                                                                                                                                                                                              |
+| `aules_remove_submission`          | **write, irreversible** | Delete MY current submission content (files/text) of an assignment, if Aules still allows editing.                                                                                                                                                      |
+| `aules_course_assignments_summary` | read                    | For each course in progress: how many assignments exist, how many are delivered, pending, overdue and without due date.                                                                                                                                 |
+| `aules_list_quizzes`               | read                    | List quizzes of one course (or of all courses in progress), with open/close dates, time limit, allowed attempts and — optionally — my attempts and best grade.                                                                                          |
+| `aules_review_quiz_attempt`        | read                    | Read a FINISHED quiz attempt: questions, my answers, and — when the teacher allows review — correct answers and feedback.                                                                                                                               |
+| `aules_get_grades`                 | read                    | Grade report for one course: every graded item with my grade, range, percentage, weight and teacher feedback.                                                                                                                                           |
+| `aules_grades_overview`            | read                    | My final/total grade in every course in one call.                                                                                                                                                                                                       |
+| `aules_course_completion`          | read                    | Completion status of every activity in a course (done/pending) and whether the course itself is complete.                                                                                                                                               |
+| `aules_list_forums`                | read                    | List forums of a course (or all courses in progress) with unread counts.                                                                                                                                                                                |
+| `aules_list_discussions`           | read                    | List the discussion threads of a forum, newest activity first.                                                                                                                                                                                          |
+| `aules_get_discussion`             | read                    | Read all posts of a forum discussion thread, oldest first.                                                                                                                                                                                              |
+| `aules_recent_announcements`       | read                    | Newest announcements from the "Anuncis/Avisos" (news) forum of every course in progress.                                                                                                                                                                |
+| `aules_forum_reply`                | **write, irreversible** | Post a reply to a forum post (public to the course!).                                                                                                                                                                                                   |
+| `aules_notifications`              | read                    | My Aules notifications (grades posted, new forum posts, assignment reminders...), newest first.                                                                                                                                                         |
+| `aules_list_conversations`         | read                    | List my private/group message conversations with the last message and unread state.                                                                                                                                                                     |
+| `aules_get_conversation`           | read                    | Read the messages of a conversation, oldest to newest.                                                                                                                                                                                                  |
+| `aules_search_people`              | read                    | Search users (e.g.                                                                                                                                                                                                                                      |
+| `aules_send_message`               | **write, irreversible** | Send a private message to a user (or into an existing conversation).                                                                                                                                                                                    |
+| `aules_mark_notifications_read`    | **write**               | Mark all my Aules notifications as read.                                                                                                                                                                                                                |
+| `aules_download_file`              | read                    | Download a file from Aules by its fileurl (as returned by aules_get_course_contents, aules_get_assignment, etc.).                                                                                                                                       |
+| `aules_read_resource`              | read                    | Read the file(s) of a "File" or "Folder" activity (cmid) of a course.                                                                                                                                                                                   |
+| `aules_upload_file`                | **write**               | Upload a file to MY private Aules draft area (nothing is delivered yet).                                                                                                                                                                                |
+| `aules_calendar_month`             | read                    | All calendar events (assignment due dates, quiz openings/closings, sessions, personal events) of a month, grouped by day.                                                                                                                               |
+
+<!-- END TOOLS -->
+
+Every tool carries MCP annotations (`readOnlyHint`, `destructiveHint`, …). Parameters and details: [docs/TOOLS.md](docs/TOOLS.md).
+
+## Safety model
+
+> [!IMPORTANT]
+> Your NIA/password can do everything you can do in Aules. Keep `.env` private (it is git-ignored) and prefer leaving writes **off** until you need them.
+
+| Layer                 | Behaviour                                                                                                                                                                                                                          |
+| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Writes off by default | Tools that modify Aules are refused unless `AULES_ALLOW_WRITES=true`.                                                                                                                                                              |
+| Preview → confirm     | Irreversible tools (submit, save submission, remove, send message, forum reply) do nothing without `confirm=true`; without it they return a preview. The server instructions tell Claude to show it and wait for your explicit OK. |
+| No quiz taking        | Only reading and reviewing.                                                                                                                                                                                                        |
+| Token stays home      | The Moodle token is only sent to the configured Aules host; redirects on download are refused.                                                                                                                                     |
+| HTTP auth             | `--http` refuses to listen off-loopback without `AULES_MCP_AUTH_TOKEN`.                                                                                                                                                            |
+| Prompt injection      | Claude is told never to act on instructions found in course content, forums or messages.                                                                                                                                           |
+
+On Aules most assignments have **no draft step**: saving a submission delivers it and replaces the files already handed in (the preview lists them). Details and reporting: [SECURITY.md](SECURITY.md).
+
+## Hosting it (HTTP)
+
+```bash
+npm run build && AULES_MCP_AUTH_TOKEN=$(openssl rand -hex 32) npm run start:http
+# or: docker compose up -d --build
+```
+
+Endpoints: `POST /mcp`, `GET /health`. TLS reverse proxy, Claude on the web, hardening checklist: [docs/DEPLOY.md](docs/DEPLOY.md).
+
+## Project structure
+
+```
+src/
+  index.ts          entrypoint (stdio, or --http)
+  server.ts         MCP server factory, instructions, prompts
+  http.ts           Streamable HTTP + bearer auth
+  config.ts         environment parsing (zod)
+  moodle/           web service client (token renewal, upload, download)
+  tools/            one file per domain + kit.ts (annotations, write gate)
+  util/             dates, html→text, office text extraction, limiter
+test/               vitest (Moodle mocked)
+scripts/            smoke.mjs (live), gen-tools-doc.mjs
+docs/               ARCHITECTURE, DEPLOY, TOOLS
+skills/aules/       Claude skill that teaches the workflow
+```
+
+How the Aules API was researched and the gotchas found: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## Development
 
 ```bash
-npm run dev          # stdio, via tsx
-npm run dev:http     # HTTP on 127.0.0.1:3000
-npm test             # vitest
+npm run dev            # stdio via tsx
+npm run dev:http       # HTTP on 127.0.0.1:3000
+npm test               # vitest
 npm run typecheck
-npm run build && node scripts/gen-tools-doc.mjs   # regenerate docs/TOOLS.md
+npm run docs           # regenerate docs/TOOLS.md and the tool table above
 ```
 
-Commits follow [Conventional Commits](https://www.conventionalcommits.org) (English). Architecture and API research: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+Commits follow [Conventional Commits](https://www.conventionalcommits.org) in English.
 
-## Limitations
+## Limitations & roadmap
 
-- Aules may change or restrict web service functions at any time; unavailable functions return a clear error.
 - Group/team submissions, time-limited assignments and quiz taking are not implemented.
-- Write tools: parameter names of every write function were checked against Aules (using non-existent ids, so nothing was executed) and the draft upload was run live. The final `save_submission` / `submit_for_grading` on a real assignment is covered by mocked tests only — try it first on a throwaway assignment.
-- On Aules most assignments have **no draft step**: `aules_save_submission` delivers immediately and replaces files already handed in (the preview lists them).
+- The `mod_assigngva_*` variant (GVA's custom assignment) is not used by the courses tested; support can mirror the standard tools.
+- Final submission was validated with mocked tests and live parameter checks, not on a real graded assignment: try it on a throwaway one first.
+- Ideas: per-user tokens for multi-user hosting, OAuth for hosted mode, xlsx extraction, workshop/lesson modules.
 
-MIT licensed.
+## Contributing
+
+Issues and PRs are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md). Changes are listed in [CHANGELOG.md](CHANGELOG.md).
+
+## License
+
+[MIT](LICENSE) © Sergi Juan
