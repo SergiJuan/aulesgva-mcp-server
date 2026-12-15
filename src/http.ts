@@ -29,16 +29,14 @@ export function createHttpApp(client: MoodleClient, cfg: Config) {
   if (cfg.trustProxy !== undefined) app.set('trust proxy', cfg.trustProxy);
   app.use(securityHeaders());
   app.use(accessLog());
-  if (cfg.allowedIps.length > 0) app.use(ipAllowlist(cfg.allowedIps));
   app.use(rateLimit(cfg.rateLimitPerMinute));
   if (cfg.allowedHosts.length > 0) {
     app.use(hostHeaderValidation([...LOOPBACK_HOSTNAMES, ...cfg.allowedHosts]));
   }
-  // Parsed per route, after authentication, so unauthenticated clients cannot make us read large bodies.
-  const json = express.json({ limit: '30mb' });
-  const drafts = new Map<number, string[]>();
 
-  // Public, static, no data: a landing page and icons so the server looks right when added as a connector.
+  // Public, static, no data: the icons. Claude takes a custom connector's icon from the domain's favicon
+  // through Google's favicon service, whose requests come from Google rather than from the allowed client
+  // IPs, so these routes are served before the IP allowlist.
   const asset =
     (file: string, type: string): express.RequestHandler =>
     (_req, res) => {
@@ -51,6 +49,13 @@ export function createHttpApp(client: MoodleClient, cfg: Config) {
   app.get('/icon-512.png', asset('icon-512.png', 'image/png'));
   app.get('/apple-touch-icon.png', asset('apple-touch-icon.png', 'image/png'));
   app.get('/apple-touch-icon-precomposed.png', asset('apple-touch-icon.png', 'image/png'));
+
+  if (cfg.allowedIps.length > 0) app.use(ipAllowlist(cfg.allowedIps));
+  // Parsed per route, after authentication, so unauthenticated clients cannot make us read large bodies.
+  const json = express.json({ limit: '30mb' });
+  const drafts = new Map<number, string[]>();
+
+  // Landing page for people who open the URL in a browser.
   app.get('/', (_req, res) => {
     res
       .type('html')

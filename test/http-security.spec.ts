@@ -123,12 +123,12 @@ describe('IP allowlist through the HTTP app', () => {
     rateLimitPerMinute: 120,
   } as Config;
 
-  const status = (port: number, forwardedFor?: string) =>
+  const status = (port: number, forwardedFor?: string, path = '/health') =>
     new Promise<number>((resolve, reject) => {
       const headers: Record<string, string> = forwardedFor
         ? { 'x-forwarded-for': forwardedFor }
         : {};
-      const req = http.request({ host: '127.0.0.1', port, path: '/health', headers }, (res) => {
+      const req = http.request({ host: '127.0.0.1', port, path, headers }, (res) => {
         res.resume();
         resolve(res.statusCode ?? 0);
       });
@@ -146,6 +146,21 @@ describe('IP allowlist through the HTTP app', () => {
     expect(await status(port, '160.79.104.20, 203.0.113.9')).toBe(403);
     // No header: the peer itself is loopback (health check).
     expect(await status(port)).toBe(200);
+    server.close();
+  });
+
+  it('serves the public icons to any IP, but nothing else', async () => {
+    const server = createHttpApp({} as MoodleClient, cfg).listen(0, '127.0.0.1');
+    await new Promise((r) => server.once('listening', r));
+    const { port } = server.address() as AddressInfo;
+    // Google's favicon service is not one of the allowed client IPs.
+    const google = '203.0.113.9';
+    for (const icon of ['/favicon.ico', '/icon.png', '/icon-512.png', '/apple-touch-icon.png']) {
+      expect(await status(port, google, icon)).toBe(200);
+    }
+    for (const path of ['/', '/health', '/mcp']) {
+      expect(await status(port, google, path)).toBe(403);
+    }
     server.close();
   });
 });
