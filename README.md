@@ -1,4 +1,5 @@
 <div align="center">
+  <img src="assets/logo.png" width="200" alt="aules-mcp-server logo">
 
 # aules-mcp-server — Aules (Moodle) for Claude
 
