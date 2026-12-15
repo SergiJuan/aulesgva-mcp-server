@@ -12,7 +12,9 @@ services:
       # Hosted container: never let tools read/write local paths, whatever .env says (.env.example enables it for stdio).
       AULES_ALLOW_LOCAL_FILES: 'false'
     ports:
-      - '127.0.0.1:3000:3000'
+      # Loopback by default. Behind a reverse proxy on another machine, set MCP_BIND_IP (the host's LAN/DMZ
+      # address) and, if 3000 is taken, MCP_PORT in .env.
+      - '${MCP_BIND_IP:-127.0.0.1}:${MCP_PORT:-3000}:3000'
     read_only: true
     cap_drop: [ALL]
     security_opt: ['no-new-privileges:true']
