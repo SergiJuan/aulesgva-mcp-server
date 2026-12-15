@@ -53,4 +53,21 @@ describe('http transport', () => {
     expect(j.result.tools.length).toBeGreaterThan(30);
     server.close();
   });
+
+  it('serves the icon, favicon and landing page without auth', async () => {
+    const server = createHttpApp({} as MoodleClient, cfg).listen(0, '127.0.0.1');
+    await new Promise((r) => server.once('listening', r));
+    const { port } = server.address() as AddressInfo;
+    const url = `http://127.0.0.1:${port}`;
+    for (const [path, type] of [
+      ['/favicon.ico', 'image/x-icon'],
+      ['/icon.png', 'image/png'],
+      ['/', 'text/html'],
+    ] as const) {
+      const r = await fetch(url + path);
+      expect(r.status).toBe(200);
+      expect(r.headers.get('content-type')).toContain(type);
+    }
+    server.close();
+  });
 });

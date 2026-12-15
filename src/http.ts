@@ -5,6 +5,7 @@ import type { Config } from './config.js';
 import type { MoodleClient } from './moodle/client.js';
 import { createServer, SERVER_VERSION } from './server.js';
 import { log } from './util/log.js';
+import { readAsset } from './assets.js';
 
 const isLoopback = (h: string) => ['127.0.0.1', 'localhost', '::1'].includes(h);
 
@@ -19,6 +20,27 @@ export function createHttpApp(client: MoodleClient, cfg: Config) {
   app.disable('x-powered-by');
   app.use(express.json({ limit: '30mb' }));
   const drafts = new Map<number, string[]>();
+
+  // Public, static, no data: a landing page and icons so the server looks right when added as a connector.
+  const asset =
+    (file: string, type: string): express.RequestHandler =>
+    (_req, res) => {
+      const data = readAsset(file);
+      if (!data) return void res.status(404).end();
+      res.type(type).set('Cache-Control', 'public, max-age=86400').send(data);
+    };
+  app.get('/favicon.ico', asset('favicon.ico', 'image/x-icon'));
+  app.get('/icon.png', asset('icon-256.png', 'image/png'));
+  app.get('/', (_req, res) => {
+    res
+      .type('html')
+      .send(
+        `<!doctype html><meta charset="utf-8"><title>Aules MCP</title><link rel="icon" href="/favicon.ico">` +
+          `<body style="font-family:system-ui;text-align:center;margin-top:12vh"><img src="/icon.png" width="120" alt="">` +
+          `<h1>aulesgva-mcp-server</h1><p>MCP endpoint: <code>POST /mcp</code> &middot; <a href="/health">health</a> &middot; ` +
+          `<a href="https://github.com/SergiJuan/aulesgva-mcp-server">source</a></p>`,
+      );
+  });
 
   app.get('/health', (_req, res) => {
     res.json({ status: 'ok', name: 'aulesgva-mcp-server', version: SERVER_VERSION });

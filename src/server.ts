@@ -3,6 +3,7 @@ import { z } from 'zod';
 import type { Config } from './config.js';
 import type { MoodleClient } from './moodle/client.js';
 import { registerAllTools } from './tools/index.js';
+import { serverIcons } from './assets.js';
 import type { Ctx } from './tools/kit.js';
 
 export const SERVER_VERSION = '0.1.0';
@@ -30,7 +31,14 @@ export function createServer(
   drafts: Ctx['drafts'] = new Map(),
 ): McpServer {
   const server = new McpServer(
-    { name: 'aulesgva-mcp-server', version: SERVER_VERSION },
+    {
+      name: 'aulesgva-mcp-server',
+      title: 'Aules (GVA)',
+      version: SERVER_VERSION,
+      description: 'Courses, deadlines, assignments, grades and files from Aules (Moodle).',
+      websiteUrl: 'https://github.com/SergiJuan/aulesgva-mcp-server',
+      icons: serverIcons(),
+    },
     { instructions: INSTRUCTIONS },
   );
   registerAllTools(server, { client, cfg, drafts });
