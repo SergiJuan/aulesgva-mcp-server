@@ -1,8 +1,9 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import express from 'express';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import {
+  accessLog,
   ipAllowlist,
   isValidCidrOrIp,
   normalizeIp,
@@ -11,6 +12,7 @@ import {
   rateLimit,
 } from '../src/http-security.js';
 import { createHttpApp } from '../src/http.js';
+import { setLogLevel } from '../src/util/log.js';
 import type { Config } from '../src/config.js';
 import type { MoodleClient } from '../src/moodle/client.js';
 
@@ -200,5 +202,67 @@ describe('rateLimit', () => {
     expect((await hit('3.3.3.3')).status).toBe(200); // bound reached: tracking resets
     expect((await hit('1.1.1.1')).status).toBe(200);
     close();
+  });
+});
+
+describe('accessLog', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    setLogLevel('info');
+  });
+
+  /** Runs one request through an app with accessLog and returns what was written to stderr. */
+  async function logged(level: 'info' | 'debug', path: string, init: RequestInit = {}) {
+    setLogLevel(level);
+    const lines: string[] = [];
+    vi.spyOn(process.stderr, 'write').mockImplementation((chunk) => {
+      lines.push(String(chunk));
+      return true;
+    });
+    const app = express();
+    app.use(accessLog());
+    app.use(express.json());
+    app.all('*splat', (_req, res) => void res.json({ ok: true }));
+    const server = app.listen(0, '127.0.0.1');
+    await new Promise((r) => server.once('listening', r));
+    const { port } = server.address() as AddressInfo;
+    await fetch(`http://127.0.0.1:${port}${path}`, init);
+    server.close();
+    return lines.join('');
+  }
+
+  it('logs ip, path, status, rpc method and tool, but no token, query or arguments', async () => {
+    const out = await logged('info', '/mcp?token=SECRET-QUERY-TOKEN', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: 'Bearer SECRET-HEADER-TOKEN' },
+      body: JSON.stringify({
+        jsonrpc: '2.0',
+        id: 1,
+        method: 'tools/call',
+        params: { name: 'aules_whoami', arguments: { secret: 'COURSE-DATA' } },
+      }),
+    });
+    expect(out).toContain('http request');
+    expect(out).toContain('"path":"/mcp"');
+    expect(out).toContain('"status":200');
+    expect(out).toContain('"rpc":"tools/call"');
+    expect(out).toContain('"tool":"aules_whoami"');
+    expect(out).not.toMatch(/SECRET|COURSE-DATA|token=/);
+  });
+
+  it('logs requests without a JSON-RPC body and keeps /health out of the info log', async () => {
+    expect(await logged('info', '/')).toContain('"path":"/"');
+    expect(await logged('info', '/health')).toBe('');
+    expect(await logged('debug', '/health')).toContain('"path":"/health"');
+  });
+
+  it('truncates very long method and tool names', async () => {
+    const out = await logged('info', '/mcp', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ method: 'm'.repeat(500) }),
+    });
+    expect(out).toContain(`"rpc":"${'m'.repeat(100)}"`);
+    expect(out).not.toContain('m'.repeat(101));
   });
 });

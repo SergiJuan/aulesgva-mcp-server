@@ -7,7 +7,7 @@ import type { MoodleClient } from './moodle/client.js';
 import { createServer, SERVER_VERSION } from './server.js';
 import { log } from './util/log.js';
 import { readAsset } from './assets.js';
-import { ipAllowlist, rateLimit } from './http-security.js';
+import { accessLog, ipAllowlist, rateLimit } from './http-security.js';
 
 const isLoopback = (h: string) => ['127.0.0.1', 'localhost', '::1'].includes(h);
 
@@ -27,6 +27,7 @@ export function createHttpApp(client: MoodleClient, cfg: Config) {
   const app = express();
   app.disable('x-powered-by');
   if (cfg.trustProxy !== undefined) app.set('trust proxy', cfg.trustProxy);
+  app.use(accessLog());
   if (cfg.allowedIps.length > 0) app.use(ipAllowlist(cfg.allowedIps));
   app.use(rateLimit(cfg.rateLimitPerMinute));
   if (cfg.allowedHosts.length > 0) {

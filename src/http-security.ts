@@ -111,3 +111,37 @@ export function rateLimit(
     jsonRpcError(res, 429, 'Too many requests');
   };
 }
+
+interface RpcBody {
+  method?: unknown;
+  params?: { name?: unknown };
+}
+
+const short = (v: unknown): string | undefined =>
+  typeof v === 'string' ? v.slice(0, 100) : undefined;
+
+/**
+ * One log line per request: client IP, method, path, status, duration and the MCP method/tool.
+ * Never logs the query string, headers or request arguments, so tokens and course data stay out.
+ * The Docker health check (/health) is logged at debug level only.
+ */
+export function accessLog(): RequestHandler {
+  return (req: Request, res: Response, next: NextFunction): void => {
+    const start = Date.now();
+    res.on('finish', () => {
+      const body = (req.body ?? {}) as RpcBody;
+      const fields = {
+        ip: normalizeIp(req.ip),
+        method: req.method,
+        path: req.path,
+        status: res.statusCode,
+        ms: Date.now() - start,
+        rpc: short(body.method),
+        tool: short(body.params?.name),
+      };
+      if (req.path === '/health') log.debug('http request', fields);
+      else log.info('http request', fields);
+    });
+    next();
+  };
+}
