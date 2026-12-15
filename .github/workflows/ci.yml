@@ -33,7 +33,7 @@ jobs:
       - name: Smoke test the container
         run: |
           docker run -d --name mcp -p 3000:3000 \
-            -e AULES_USER=ci -e AULES_PASSWORD=ci -e AULES_MCP_AUTH_TOKEN=ci-token aulesgva-mcp-server:ci
+            -e AULES_USER=ci -e AULES_PASSWORD=ci -e AULES_MCP_AUTH_TOKEN=ci-token-0123456789-0123456789-abcdef aulesgva-mcp-server:ci
           for i in $(seq 1 20); do curl -fs http://127.0.0.1:3000/health && break || sleep 1; done
           curl -fs http://127.0.0.1:3000/health
           test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:3000/mcp)" = "401"

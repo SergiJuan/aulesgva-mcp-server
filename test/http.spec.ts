@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { AddressInfo } from 'node:net';
-import { createHttpApp, safeEqual } from '../src/http.js';
+import { assertHttpSecurity, createHttpApp, safeEqual } from '../src/http.js';
 import type { Config } from '../src/config.js';
 import type { MoodleClient } from '../src/moodle/client.js';
 
@@ -16,6 +16,7 @@ const cfg = {
   port: 0,
   logLevel: 'silent',
   authToken: 'secret-token',
+  allowQueryToken: false,
 } as Config;
 
 describe('http transport', () => {
@@ -88,5 +89,45 @@ describe('http transport', () => {
     });
     expect(bad.status).toBe(400);
     server.close();
+  });
+
+  it('ignores ?token= unless explicitly enabled', async () => {
+    const h = { 'content-type': 'application/json', accept: 'application/json, text/event-stream' };
+    const body = JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} });
+    for (const [allowQueryToken, expected] of [
+      [false, 401],
+      [true, 200],
+    ] as const) {
+      const server = createHttpApp({} as MoodleClient, { ...cfg, allowQueryToken }).listen(
+        0,
+        '127.0.0.1',
+      );
+      await new Promise((r) => server.once('listening', r));
+      const { port } = server.address() as AddressInfo;
+      const res = await fetch(`http://127.0.0.1:${port}/mcp?token=secret-token`, {
+        method: 'POST',
+        headers: h,
+        body,
+      });
+      expect(res.status).toBe(expected);
+      server.close();
+    }
+  });
+});
+
+describe('assertHttpSecurity', () => {
+  const long = 'x'.repeat(32);
+
+  it('rejects tokens shorter than 32 characters', () => {
+    expect(() => assertHttpSecurity({ ...cfg, authToken: 'x'.repeat(31) })).toThrow(/at least 32/);
+    expect(() => assertHttpSecurity({ ...cfg, authToken: long })).not.toThrow();
+  });
+
+  it('refuses a non-loopback host without a token, but allows loopback without one', () => {
+    expect(() => assertHttpSecurity({ ...cfg, authToken: undefined, host: '0.0.0.0' })).toThrow(
+      /without AULES_MCP_AUTH_TOKEN/,
+    );
+    expect(() => assertHttpSecurity({ ...cfg, authToken: undefined })).not.toThrow();
+    expect(() => assertHttpSecurity({ ...cfg, authToken: long, host: '0.0.0.0' })).not.toThrow();
   });
 });

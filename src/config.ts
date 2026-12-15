@@ -28,6 +28,7 @@ const schema = z.object({
   HOST: z.string().default('127.0.0.1'),
   PORT: z.coerce.number().int().min(1).max(65535).default(3000),
   AULES_MCP_AUTH_TOKEN: z.string().optional(),
+  AULES_MCP_ALLOW_QUERY_TOKEN: bool(false),
   LOG_LEVEL: z.enum(['debug', 'info', 'warn', 'error', 'silent']).default('info'),
 });
 
@@ -45,6 +46,8 @@ export interface Config {
   host: string;
   port: number;
   authToken?: string;
+  /** Accept the bearer token as a `?token=` query parameter (ends up in proxy logs; off by default). */
+  allowQueryToken: boolean;
   logLevel: 'debug' | 'info' | 'warn' | 'error' | 'silent';
 }
 
@@ -77,6 +80,7 @@ export function loadConfig(
     host: e.HOST,
     port: e.PORT,
     authToken: e.AULES_MCP_AUTH_TOKEN || undefined,
+    allowQueryToken: e.AULES_MCP_ALLOW_QUERY_TOKEN,
     logLevel: e.LOG_LEVEL,
   };
 }

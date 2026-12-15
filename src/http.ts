@@ -9,6 +9,9 @@ import { readAsset } from './assets.js';
 
 const isLoopback = (h: string) => ['127.0.0.1', 'localhost', '::1'].includes(h);
 
+/** Shorter tokens are too easy to guess; `openssl rand -hex 32` gives 64 characters. */
+export const MIN_TOKEN_LENGTH = 32;
+
 export function safeEqual(a: string, b: string): boolean {
   const x = Buffer.from(a);
   const y = Buffer.from(b);
@@ -53,7 +56,9 @@ export function createHttpApp(client: MoodleClient, cfg: Config) {
   const auth: express.RequestHandler = (req, res, next) => {
     if (!cfg.authToken) return next();
     const m = /^Bearer (.+)$/.exec(req.header('authorization') ?? '');
-    const fromQuery = typeof req.query.token === 'string' ? req.query.token : undefined; // for clients that cannot set headers
+    // Only for clients that cannot set headers, and only when explicitly enabled: URLs end up in proxy logs.
+    const fromQuery =
+      cfg.allowQueryToken && typeof req.query.token === 'string' ? req.query.token : undefined;
     const given = m?.[1] ?? fromQuery;
     if (given && safeEqual(given, cfg.authToken)) return next();
     res
@@ -98,12 +103,22 @@ export function createHttpApp(client: MoodleClient, cfg: Config) {
   return app;
 }
 
-export function startHttp(client: MoodleClient, cfg: Config): void {
+/** Refuses to start with an unsafe HTTP configuration. */
+export function assertHttpSecurity(cfg: Config): void {
+  if (cfg.authToken && cfg.authToken.length < MIN_TOKEN_LENGTH) {
+    throw new Error(
+      `AULES_MCP_AUTH_TOKEN must be at least ${MIN_TOKEN_LENGTH} characters (try: openssl rand -hex 32).`,
+    );
+  }
   if (!cfg.authToken && !isLoopback(cfg.host)) {
     throw new Error(
       'Refusing to listen on a non-loopback host without AULES_MCP_AUTH_TOKEN. Set a long random token.',
     );
   }
+}
+
+export function startHttp(client: MoodleClient, cfg: Config): void {
+  assertHttpSecurity(cfg);
   if (!cfg.authToken) log.warn('HTTP server running WITHOUT authentication (loopback only).');
   createHttpApp(client, cfg).listen(cfg.port, cfg.host, () =>
     log.info(`Aules MCP listening on http://${cfg.host}:${cfg.port}/mcp`),
