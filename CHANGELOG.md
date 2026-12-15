@@ -4,7 +4,14 @@ All notable changes are documented here. Format based on [Keep a Changelog](http
 
 ## [Unreleased]
 
+### Added
+
+- Server icon and website in the MCP `serverInfo`, plus `/favicon.ico`, `/icon.png` and a landing page in HTTP mode.
+- Docker: hardened image, Compose variants for Caddy (HTTPS) and Cloudflare Tunnel, GHCR publishing workflow and a container smoke test in CI.
+- `docs/TROUBLESHOOTING.md` and a full deployment guide (Docker, systemd, nginx/Caddy/Traefik).
+
 ### Changed
+
 - Project renamed to `aulesgva-mcp-server`.
 
 - README and docs are now client-agnostic, with setup guides per client in `docs/clients/` (Claude Desktop, Claude Code, ChatGPT, editors, generic).
