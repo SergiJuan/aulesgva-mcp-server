@@ -16,8 +16,8 @@ Docker host :MCP_PORT   container: read-only filesystem, no capabilities, non-ro
 ```
 
 Every layer is independent: a request must come from Anthropic's ranges, carry a 32+ character token and name your
-hostname, and the account behind it is read-only unless you turn writes on. The only exception is the connector's
-icon files, which are public static images.
+hostname, and the account behind it is read-only unless you turn writes on. The only exceptions are the
+connector's icon files, `robots.txt` and the landing page, which are public and static.
 
 ## 1. Put the project on the Docker host
 
@@ -88,11 +88,12 @@ aules.example.com {
 	}
 
 	route {
-		# 1. Public static icons, open to any IP: Claude gets the connector's icon from the domain's favicon
-		#    through Google's favicon service, which does not come from Anthropic's ranges. No data here.
+		# 1. Public static pages, open to any IP: Claude gets the connector's icon from the domain's favicon
+		#    through Google's favicon service. Google does not come from Anthropic's ranges and needs the home
+		#    page and robots.txt as well as the icon files. No data here.
 		@icons {
 			method GET HEAD
-			path /favicon.ico /icon.png /icon-512.png /apple-touch-icon.png /apple-touch-icon-precomposed.png
+			path / /robots.txt /favicon.ico /icon.png /icon-512.png /apple-touch-icon.png /apple-touch-icon-precomposed.png
 		}
 		handle @icons {
 			reverse_proxy 10.0.0.20:3001
@@ -183,7 +184,8 @@ Request headers are a beta and not on every account. If your account has no such
 
 Claude shows a custom connector with the icon of your domain's favicon, fetched through Google's favicon service
 (the `icons` field of the MCP `serverInfo` is not used for custom connectors). Google's requests do not come from
-Anthropic's ranges, which is why the icon routes are open in both Caddy and the server. Check what Google sees:
+Anthropic's ranges, and before reading `/favicon.ico` it fetches `robots.txt` and the home page, so those are open
+in both Caddy and the server. If they are dropped, Google treats the site as unreachable and never fetches the icon. Check what Google sees:
 
 ```
 https://www.google.com/s2/favicons?domain=aules.example.com&sz=64

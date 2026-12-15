@@ -151,7 +151,7 @@ Pick your client in [docs/clients](clients/). In short:
 
 ### Connector icon
 
-The server announces the project logo (`assets/logo.png`) in its MCP `serverInfo.icons` and serves it at `/favicon.ico` (multi-size), `/icon.png`, `/icon-512.png` and `/apple-touch-icon.png`, with the matching `<link rel="icon">` tags on `/`. Claude shows a custom connector with the domain's favicon, fetched through Google's favicon service (check it at `https://www.google.com/s2/favicons?domain=aules.example.com&sz=64`; a 404 means Google cannot read `/favicon.ico`). Those requests do not come from the allowed client IPs, so the icon routes are served before the IP allowlist. Some clients only read the icon when the connector is added, so remove and re-add it after deploying. To use your own image, replace the files in `assets/` (keep the names).
+The server announces the project logo (`assets/logo.png`) in its MCP `serverInfo.icons` and serves it at `/favicon.ico` (multi-size), `/icon.png`, `/icon-512.png` and `/apple-touch-icon.png`, with the matching `<link rel="icon">` tags on `/`. Claude shows a custom connector with the domain's favicon, fetched through Google's favicon service (check it at `https://www.google.com/s2/favicons?domain=aules.example.com&sz=64`; a 404 means Google cannot read `/favicon.ico`). Those requests do not come from the allowed client IPs, so the icon routes, `robots.txt` and the landing page are served before the IP allowlist. Some clients only read the icon when the connector is added, so remove and re-add it after deploying. To use your own image, replace the files in `assets/` (keep the names).
 
 ### Extra hardening for a public hostname
 
