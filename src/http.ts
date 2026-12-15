@@ -18,7 +18,8 @@ export function safeEqual(a: string, b: string): boolean {
 export function createHttpApp(client: MoodleClient, cfg: Config) {
   const app = express();
   app.disable('x-powered-by');
-  app.use(express.json({ limit: '30mb' }));
+  // Parsed per route, after authentication, so unauthenticated clients cannot make us read large bodies.
+  const json = express.json({ limit: '30mb' });
   const drafts = new Map<number, string[]>();
 
   // Public, static, no data: a landing page and icons so the server looks right when added as a connector.
@@ -61,7 +62,7 @@ export function createHttpApp(client: MoodleClient, cfg: Config) {
   };
 
   // Stateless mode: a fresh server+transport per request; scales horizontally and survives restarts.
-  app.post('/mcp', auth, async (req, res) => {
+  app.post('/mcp', auth, json, async (req, res) => {
     const server = createServer(client, cfg, drafts);
     const transport = new StreamableHTTPServerTransport({
       sessionIdGenerator: undefined,

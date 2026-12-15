@@ -71,4 +71,22 @@ describe('http transport', () => {
     }
     server.close();
   });
+
+  it('authenticates before reading the request body', async () => {
+    const server = createHttpApp({} as MoodleClient, cfg).listen(0, '127.0.0.1');
+    await new Promise((r) => server.once('listening', r));
+    const { port } = server.address() as AddressInfo;
+    const url = `http://127.0.0.1:${port}/mcp`;
+    const h = { 'content-type': 'application/json' };
+    // Unauthenticated: rejected without the (invalid) body ever being parsed.
+    expect((await fetch(url, { method: 'POST', headers: h, body: '{not json' })).status).toBe(401);
+    // Authenticated: the body is parsed, so invalid JSON is a client error.
+    const bad = await fetch(url, {
+      method: 'POST',
+      headers: { ...h, authorization: 'Bearer secret-token' },
+      body: '{not json',
+    });
+    expect(bad.status).toBe(400);
+    server.close();
+  });
 });
