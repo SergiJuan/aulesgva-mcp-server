@@ -32,6 +32,8 @@ Always serve over HTTPS: the bearer token and your Aules data travel through it.
 - **Clients that allow headers** (Claude Code, Inspector): `claude mcp add --transport http aules https://aules.example.com/mcp --header "Authorization: Bearer <token>"`.
 - **Claude on the web/mobile (custom connector)**: the UI cannot send custom headers; use the URL with the token as query: `https://aules.example.com/mcp?token=<token>`. The token then appears in proxy logs — disable URL logging for `/mcp` and rotate it if leaked.
 
+> The existing Trade Republic MCP is not wired the same way: its local source has no HTTP client authentication, so its hosted protection (proxy/token) lives outside that repo. This server enforces the bearer token itself, so it is safe even behind a plain proxy.
+
 ## 5. Hardening checklist
 
 - Keep `AULES_ALLOW_WRITES=false` on the cloud instance unless you really need it.

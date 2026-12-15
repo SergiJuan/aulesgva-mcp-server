@@ -18,6 +18,11 @@ This is the same API the official Moodle app uses: stable, JSON, no HTML parsing
 - Moodle returns errors as HTTP 200 with `{exception, errorcode, message}`; `MoodleClient` maps them to `MoodleError`.
 - Params are PHP-style: `courseids[0]=1&options[0][name]=x` (`flattenParams`).
 
+- `mod_assign_remove_submission` takes `assignid` (every other assign function takes `assignmentid`) and returns `{status, warnings}`.
+- `core_message_send_instant_messages` reports failures per message (`msgid: -1` + `errormessage`) instead of throwing.
+- Many assignments ship their real instructions as a `.docx` attachment (empty `intro`) → office text extraction matters.
+- Param names were verified without side effects by calling write functions with non-existent ids: wrong names give `invalidparameter`, right names give a missing-record error.
+
 ## Delivering an assignment (Moodle flow)
 
 1. `POST /webservice/upload.php` (multipart: token, filearea=draft, itemid=0|existing, file_1) → `itemid` of a private draft area.

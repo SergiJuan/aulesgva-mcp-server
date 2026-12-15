@@ -5,6 +5,7 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { courseIdField, defineTool, fail, json, type Ctx } from './kit.js';
 import type { RawModule } from './courses.js';
+import { extractOfficeText } from '../util/office.js';
 
 const TEXT_EXT = new Set([
   '.txt',
@@ -61,6 +62,8 @@ async function extractText(data: Buffer, name: string, mime: string): Promise<st
     const { text } = await pdfText(pdf, { mergePages: true });
     return text;
   }
+  const office = extractOfficeText(data, name);
+  if (office !== null) return office;
   if (
     mime.startsWith('text/') ||
     TEXT_EXT.has(ext) ||

@@ -9,7 +9,7 @@ An [MCP](https://modelcontextprotocol.io) server for **Aules** (the Generalitat 
 - **37 tools + 5 prompts** — see [docs/TOOLS.md](docs/TOOLS.md).
 - Deadlines across all subjects, per-subject counters ("how many tasks, how many delivered, how many overdue").
 - Assignment details: instructions, attached files, rules (file types, size, draft vs final), my submission, grade, teacher feedback.
-- Read course files: PDFs and text are extracted to text for Claude; scanned PDFs are attached as-is; a copy is saved to `~/aules-downloads`.
+- Read course files: PDF, text, `.docx`, `.odt` and `.pptx` are extracted to text for Claude; scanned PDFs are attached as-is; a copy is saved to `~/aules-downloads`.
 - Quizzes: list, my attempts and grades, review finished attempts (to study mistakes). Taking a quiz is intentionally **not** supported.
 - Forums + announcements, notifications, private messages, calendar, grades, completion.
 - **Deliver homework safely**: `aules_upload_file` → `aules_save_submission` (draft) → `aules_submit_assignment`.
@@ -94,6 +94,7 @@ Commits follow [Conventional Commits](https://www.conventionalcommits.org) (Engl
 
 - Aules may change or restrict web service functions at any time; unavailable functions return a clear error.
 - Group/team submissions, time-limited assignments and quiz taking are not implemented.
-- Writing to Aules is lightly tested live (draft upload verified; final submission covered by mocked tests only). Try it first on a throwaway assignment.
+- Write tools: parameter names of every write function were checked against Aules (using non-existent ids, so nothing was executed) and the draft upload was run live. The final `save_submission` / `submit_for_grading` on a real assignment is covered by mocked tests only — try it first on a throwaway assignment.
+- On Aules most assignments have **no draft step**: `aules_save_submission` delivers immediately and replaces files already handed in (the preview lists them).
 
 MIT licensed.

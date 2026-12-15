@@ -376,8 +376,9 @@ export function register(server: McpServer, ctx: Ctx) {
     name: 'aules_save_submission',
     title: 'Save my submission (files / online text)',
     kind: 'write',
+    irreversible: true,
     description:
-      'Attach previously uploaded files (draft_itemid from aules_upload_file) and/or online text to MY submission of an assignment. If the assignment uses drafts (needsFinalSubmit=true) this only saves a DRAFT; call aules_submit_assignment afterwards to deliver. If it does not use drafts, saving delivers immediately. ALWAYS show the preview to the user and get their explicit approval before confirm=true.',
+      'Attach previously uploaded files (draft_itemid from aules_upload_file) and/or online text to MY submission of an assignment. If the assignment uses drafts (needsFinalSubmit=true) this only saves a DRAFT; call aules_submit_assignment afterwards to deliver. If it does not use drafts (common on Aules), saving DELIVERS immediately and REPLACES the files already handed in — the preview lists them. ALWAYS show the preview to the user and get their explicit approval before confirm=true.',
     input: {
       ...idFields,
       draft_itemid: z
@@ -401,6 +402,9 @@ export function register(server: McpServer, ctx: Ctx) {
           ])
         : [];
       const final = a.submissiondrafts !== 1;
+      const current = summarizeStatus(
+        await c.client.call<RawStatus>('mod_assign_get_submission_status', { assignid: a.id }),
+      );
       const preview = {
         assignment: a.name,
         due: ts(c, a.duedate),
@@ -409,7 +413,9 @@ export function register(server: McpServer, ctx: Ctx) {
         effect: final
           ? 'FINAL: this assignment has no draft step, saving delivers it.'
           : 'Saves as DRAFT (not yet delivered).',
-        replacesExistingSubmission: true,
+        currentlySubmitted: current.files.map((f) => f.name),
+        replacesExistingSubmission: current.files.length > 0 || !!current.onlineText,
+        alreadyDelivered: current.delivered,
       };
       if (!args.confirm)
         return text(
@@ -511,11 +517,13 @@ export function register(server: McpServer, ctx: Ctx) {
         return text(
           `PREVIEW: would remove my submission of "${a.name}" (due ${ts(c, a.duedate)}). Ask the user, then call again with confirm=true.`,
         );
-      const r = await c.client.call('mod_assign_remove_submission', {
-        userid: await c.client.userId(),
-        assignmentid: a.id,
-      });
-      if (Array.isArray(r) && r.length) return fail(`Aules refused: ${JSON.stringify(r)}`);
+      // NB: unlike the other assign functions, this one takes `assignid` (verified against Aules).
+      const r = await c.client.call<{ status?: boolean; warnings?: unknown[] }>(
+        'mod_assign_remove_submission',
+        { userid: await c.client.userId(), assignid: a.id },
+      );
+      if (r.status === false || r.warnings?.length)
+        return fail(`Aules refused: ${JSON.stringify(r)}`);
       return json({ removed: true, assignment: a.name });
     },
   });
