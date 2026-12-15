@@ -149,7 +149,7 @@ describe('IP allowlist through the HTTP app', () => {
     server.close();
   });
 
-  it('serves the public icons to any IP, but nothing else', async () => {
+  it('serves the public icons, robots.txt and landing page to any IP, but nothing else', async () => {
     const server = createHttpApp({} as MoodleClient, cfg).listen(0, '127.0.0.1');
     await new Promise((r) => server.once('listening', r));
     const { port } = server.address() as AddressInfo;
@@ -158,7 +158,11 @@ describe('IP allowlist through the HTTP app', () => {
     for (const icon of ['/favicon.ico', '/icon.png', '/icon-512.png', '/apple-touch-icon.png']) {
       expect(await status(port, google, icon)).toBe(200);
     }
-    for (const path of ['/', '/health', '/mcp']) {
+    // Google also reads robots.txt and the home page (which links the icon).
+    for (const path of ['/robots.txt', '/']) {
+      expect(await status(port, google, path)).toBe(200);
+    }
+    for (const path of ['/health', '/mcp']) {
       expect(await status(port, google, path)).toBe(403);
     }
     server.close();

@@ -34,9 +34,9 @@ export function createHttpApp(client: MoodleClient, cfg: Config) {
     app.use(hostHeaderValidation([...LOOPBACK_HOSTNAMES, ...cfg.allowedHosts]));
   }
 
-  // Public, static, no data: the icons. Claude takes a custom connector's icon from the domain's favicon
-  // through Google's favicon service, whose requests come from Google rather than from the allowed client
-  // IPs, so these routes are served before the IP allowlist.
+  // Public, static, no data: the icons, robots.txt and the landing page. Claude takes a custom connector's
+  // icon from the domain's favicon through Google's favicon service, whose requests come from Google rather
+  // than from the allowed client IPs, so these routes are served before the IP allowlist.
   const asset =
     (file: string, type: string): express.RequestHandler =>
     (_req, res) => {
@@ -50,12 +50,11 @@ export function createHttpApp(client: MoodleClient, cfg: Config) {
   app.get('/apple-touch-icon.png', asset('apple-touch-icon.png', 'image/png'));
   app.get('/apple-touch-icon-precomposed.png', asset('apple-touch-icon.png', 'image/png'));
 
-  if (cfg.allowedIps.length > 0) app.use(ipAllowlist(cfg.allowedIps));
-  // Parsed per route, after authentication, so unauthenticated clients cannot make us read large bodies.
-  const json = express.json({ limit: '30mb' });
-  const drafts = new Map<number, string[]>();
-
-  // Landing page for people who open the URL in a browser.
+  // Google reads robots.txt and the home page (which links the icon) before fetching a favicon.
+  app.get('/robots.txt', (_req, res) => {
+    res.type('text/plain').send('User-agent: *\nDisallow: /mcp\nDisallow: /health\n');
+  });
+  // Landing page for people who open the URL in a browser (and the page Google reads to find the icon).
   app.get('/', (_req, res) => {
     res
       .type('html')
@@ -66,6 +65,11 @@ export function createHttpApp(client: MoodleClient, cfg: Config) {
           `<a href="https://github.com/SergiJuan/aulesgva-mcp-server">source</a></p>`,
       );
   });
+
+  if (cfg.allowedIps.length > 0) app.use(ipAllowlist(cfg.allowedIps));
+  // Parsed per route, after authentication, so unauthenticated clients cannot make us read large bodies.
+  const json = express.json({ limit: '30mb' });
+  const drafts = new Map<number, string[]>();
 
   app.get('/health', (_req, res) => {
     res.json({ status: 'ok', name: 'aulesgva-mcp-server', version: SERVER_VERSION });
