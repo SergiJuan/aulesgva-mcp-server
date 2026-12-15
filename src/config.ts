@@ -29,6 +29,7 @@ const schema = z.object({
   PORT: z.coerce.number().int().min(1).max(65535).default(3000),
   AULES_MCP_AUTH_TOKEN: z.string().optional(),
   AULES_MCP_ALLOW_QUERY_TOKEN: bool(false),
+  AULES_MCP_ALLOWED_HOSTS: z.string().optional(),
   LOG_LEVEL: z.enum(['debug', 'info', 'warn', 'error', 'silent']).default('info'),
 });
 
@@ -48,11 +49,29 @@ export interface Config {
   authToken?: string;
   /** Accept the bearer token as a `?token=` query parameter (ends up in proxy logs; off by default). */
   allowQueryToken: boolean;
+  /** Host header names accepted by the HTTP server (DNS rebinding protection). Empty = no check. */
+  allowedHosts: string[];
   logLevel: 'debug' | 'info' | 'warn' | 'error' | 'silent';
 }
 
 const truthy = (v: string | undefined, def: boolean) =>
   v === undefined || v === '' ? def : ['1', 'true', 'yes', 'on'].includes(v.toLowerCase());
+
+/** Comma-separated hostnames (no scheme, path or port), lowercased. */
+export function parseHostList(raw: string | undefined): string[] {
+  const hosts = (raw ?? '')
+    .split(',')
+    .map((h) => h.trim().toLowerCase())
+    .filter(Boolean);
+  for (const h of hosts) {
+    if (!/^(\[[0-9a-f:]+\]|[a-z0-9]([a-z0-9.-]*[a-z0-9])?)$/.test(h)) {
+      throw new Error(
+        `Invalid entry in AULES_MCP_ALLOWED_HOSTS: "${h}" (use bare hostnames such as aules.example.com).`,
+      );
+    }
+  }
+  return hosts;
+}
 
 export function loadConfig(
   env: NodeJS.ProcessEnv = process.env,
@@ -81,6 +100,7 @@ export function loadConfig(
     port: e.PORT,
     authToken: e.AULES_MCP_AUTH_TOKEN || undefined,
     allowQueryToken: e.AULES_MCP_ALLOW_QUERY_TOKEN,
+    allowedHosts: parseHostList(e.AULES_MCP_ALLOWED_HOSTS),
     logLevel: e.LOG_LEVEL,
   };
 }

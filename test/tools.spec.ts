@@ -18,6 +18,7 @@ const baseCfg: Config = {
   port: 3000,
   logLevel: 'silent',
   allowQueryToken: false,
+  allowedHosts: [],
 };
 
 const assignment = {

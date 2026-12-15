@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { assertHttpSecurity, createHttpApp, safeEqual } from '../src/http.js';
-import type { Config } from '../src/config.js';
+import { parseHostList, type Config } from '../src/config.js';
 import type { MoodleClient } from '../src/moodle/client.js';
 
 const cfg = {
@@ -17,6 +18,7 @@ const cfg = {
   logLevel: 'silent',
   authToken: 'secret-token',
   allowQueryToken: false,
+  allowedHosts: [],
 } as Config;
 
 describe('http transport', () => {
@@ -129,5 +131,63 @@ describe('assertHttpSecurity', () => {
     );
     expect(() => assertHttpSecurity({ ...cfg, authToken: undefined })).not.toThrow();
     expect(() => assertHttpSecurity({ ...cfg, authToken: long, host: '0.0.0.0' })).not.toThrow();
+  });
+});
+
+describe('Host header allowlist', () => {
+  const status = (port: number, host: string) =>
+    new Promise<number>((resolve, reject) => {
+      const req = http.request(
+        { host: '127.0.0.1', port, path: '/health', headers: { host } },
+        (res) => {
+          res.resume();
+          resolve(res.statusCode ?? 0);
+        },
+      );
+      req.on('error', reject);
+      req.end();
+    });
+
+  it('accepts only the configured hosts (and loopback) when a list is set', async () => {
+    const app = createHttpApp({} as MoodleClient, { ...cfg, allowedHosts: ['aules.example.com'] });
+    const server = app.listen(0, '127.0.0.1');
+    await new Promise((r) => server.once('listening', r));
+    const { port } = server.address() as AddressInfo;
+    expect(await status(port, 'aules.example.com')).toBe(200);
+    expect(await status(port, 'AULES.example.com:443')).toBe(200);
+    expect(await status(port, `127.0.0.1:${port}`)).toBe(200);
+    expect(await status(port, 'localhost')).toBe(200);
+    expect(await status(port, 'evil.example.net')).toBe(403);
+    expect(await status(port, 'aules.example.com.evil.net')).toBe(403);
+    server.close();
+  });
+
+  it('does not check the Host header when no list is set', async () => {
+    const server = createHttpApp({} as MoodleClient, cfg).listen(0, '127.0.0.1');
+    await new Promise((r) => server.once('listening', r));
+    const { port } = server.address() as AddressInfo;
+    expect(await status(port, 'anything.example.net')).toBe(200);
+    server.close();
+  });
+});
+
+describe('parseHostList', () => {
+  it('splits, trims and lowercases hostnames', () => {
+    expect(parseHostList(' Aules.Example.com , [::1],localhost ')).toEqual([
+      'aules.example.com',
+      '[::1]',
+      'localhost',
+    ]);
+    expect(parseHostList(undefined)).toEqual([]);
+    expect(parseHostList(' , ')).toEqual([]);
+  });
+
+  it.each([
+    'https://aules.example.com',
+    'aules.example.com/mcp',
+    'aules.example.com:3000',
+    '-bad.com',
+  ])('rejects %s', (entry) => {
+    expect(() => parseHostList(entry)).toThrow(/Invalid entry in AULES_MCP_ALLOWED_HOSTS/);
   });
 });

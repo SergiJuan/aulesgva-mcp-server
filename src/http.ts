@@ -1,6 +1,7 @@
 import express from 'express';
 import { timingSafeEqual } from 'node:crypto';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
+import { hostHeaderValidation } from '@modelcontextprotocol/sdk/server/middleware/hostHeaderValidation.js';
 import type { Config } from './config.js';
 import type { MoodleClient } from './moodle/client.js';
 import { createServer, SERVER_VERSION } from './server.js';
@@ -8,6 +9,9 @@ import { log } from './util/log.js';
 import { readAsset } from './assets.js';
 
 const isLoopback = (h: string) => ['127.0.0.1', 'localhost', '::1'].includes(h);
+
+/** Loopback names are always accepted so local health checks keep working; they cannot be used for DNS rebinding. */
+const LOOPBACK_HOSTNAMES = ['localhost', '127.0.0.1', '[::1]'];
 
 /** Shorter tokens are too easy to guess; `openssl rand -hex 32` gives 64 characters. */
 export const MIN_TOKEN_LENGTH = 32;
@@ -21,6 +25,9 @@ export function safeEqual(a: string, b: string): boolean {
 export function createHttpApp(client: MoodleClient, cfg: Config) {
   const app = express();
   app.disable('x-powered-by');
+  if (cfg.allowedHosts.length > 0) {
+    app.use(hostHeaderValidation([...LOOPBACK_HOSTNAMES, ...cfg.allowedHosts]));
+  }
   // Parsed per route, after authentication, so unauthenticated clients cannot make us read large bodies.
   const json = express.json({ limit: '30mb' });
   const drafts = new Map<number, string[]>();
