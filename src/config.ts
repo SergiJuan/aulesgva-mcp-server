@@ -1,0 +1,82 @@
+import { z } from 'zod';
+import { homedir } from 'node:os';
+import path from 'node:path';
+
+const bool = (def: boolean) =>
+  z
+    .string()
+    .optional()
+    .transform((v) =>
+      v === undefined || v === '' ? def : ['1', 'true', 'yes', 'on'].includes(v.toLowerCase()),
+    );
+
+const schema = z.object({
+  AULES_BASE_URL: z.string().url().default('https://aules.edu.gva.es/fp'),
+  AULES_USER: z.string().optional(),
+  AULES_PASSWORD: z.string().optional(),
+  AULES_TOKEN: z.string().optional(),
+  AULES_SERVICE: z.string().default('moodle_mobile_app'),
+  AULES_TIMEZONE: z.string().default('Europe/Madrid'),
+  AULES_ALLOW_WRITES: bool(false),
+  AULES_ALLOW_LOCAL_FILES: z.string().optional(),
+  AULES_DOWNLOAD_DIR: z.string().default('~/aules-downloads'),
+  AULES_MAX_INLINE_BYTES: z.coerce
+    .number()
+    .int()
+    .positive()
+    .default(5 * 1024 * 1024),
+  HOST: z.string().default('127.0.0.1'),
+  PORT: z.coerce.number().int().min(1).max(65535).default(3000),
+  AULES_MCP_AUTH_TOKEN: z.string().optional(),
+  LOG_LEVEL: z.enum(['debug', 'info', 'warn', 'error', 'silent']).default('info'),
+});
+
+export interface Config {
+  baseUrl: string;
+  user?: string;
+  password?: string;
+  token?: string;
+  service: string;
+  timezone: string;
+  allowWrites: boolean;
+  allowLocalFiles: boolean;
+  downloadDir: string;
+  maxInlineBytes: number;
+  host: string;
+  port: number;
+  authToken?: string;
+  logLevel: 'debug' | 'info' | 'warn' | 'error' | 'silent';
+}
+
+const truthy = (v: string | undefined, def: boolean) =>
+  v === undefined || v === '' ? def : ['1', 'true', 'yes', 'on'].includes(v.toLowerCase());
+
+export function loadConfig(
+  env: NodeJS.ProcessEnv = process.env,
+  mode: 'stdio' | 'http' = 'stdio',
+): Config {
+  const e = schema.parse(env);
+  const baseUrl = e.AULES_BASE_URL.replace(/\/+$/, '');
+  if (!e.AULES_TOKEN && !(e.AULES_USER && e.AULES_PASSWORD)) {
+    throw new Error('Missing credentials: set AULES_USER and AULES_PASSWORD (or AULES_TOKEN).');
+  }
+  const dl = e.AULES_DOWNLOAD_DIR.startsWith('~')
+    ? path.join(homedir(), e.AULES_DOWNLOAD_DIR.slice(1))
+    : e.AULES_DOWNLOAD_DIR;
+  return {
+    baseUrl,
+    user: e.AULES_USER,
+    password: e.AULES_PASSWORD,
+    token: e.AULES_TOKEN,
+    service: e.AULES_SERVICE,
+    timezone: e.AULES_TIMEZONE,
+    allowWrites: e.AULES_ALLOW_WRITES,
+    allowLocalFiles: truthy(e.AULES_ALLOW_LOCAL_FILES, mode === 'stdio'),
+    downloadDir: path.resolve(dl),
+    maxInlineBytes: e.AULES_MAX_INLINE_BYTES,
+    host: e.HOST,
+    port: e.PORT,
+    authToken: e.AULES_MCP_AUTH_TOKEN || undefined,
+    logLevel: e.LOG_LEVEL,
+  };
+}
