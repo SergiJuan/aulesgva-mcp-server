@@ -8,6 +8,8 @@ services:
     env_file: .env
     environment:
       HOST: 0.0.0.0
+      # Hosted container: never let tools read/write local paths, whatever .env says (.env.example enables it for stdio).
+      AULES_ALLOW_LOCAL_FILES: 'false'
     expose: ['3000']
     read_only: true
     cap_drop: [ALL]
