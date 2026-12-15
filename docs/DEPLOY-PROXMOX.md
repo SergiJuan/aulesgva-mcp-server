@@ -16,7 +16,8 @@ Docker host :MCP_PORT   container: read-only filesystem, no capabilities, non-ro
 ```
 
 Every layer is independent: a request must come from Anthropic's ranges, carry a 32+ character token and name your
-hostname, and the account behind it is read-only unless you turn writes on.
+hostname, and the account behind it is read-only unless you turn writes on. The only exception is the connector's
+icon files, which are public static images.
 
 ## 1. Put the project on the Docker host
 
@@ -87,18 +88,19 @@ aules.example.com {
 	}
 
 	route {
-		# 1. Only Anthropic's outbound ranges; anyone else gets the connection dropped without a reply
-		@outsider not remote_ip 160.79.104.0/21 153.61.208.0/20
-		abort @outsider
-
-		# 2. Public static icons (so the connector looks right); no data
+		# 1. Public static icons, open to any IP: Claude gets the connector's icon from the domain's favicon
+		#    through Google's favicon service, which does not come from Anthropic's ranges. No data here.
 		@icons {
-			method GET
+			method GET HEAD
 			path /favicon.ico /icon.png /icon-512.png /apple-touch-icon.png /apple-touch-icon-precomposed.png
 		}
 		handle @icons {
 			reverse_proxy 10.0.0.20:3001
 		}
+
+		# 2. Everything else: only Anthropic's outbound ranges; anyone else gets the connection dropped
+		@outsider not remote_ip 160.79.104.0/21 153.61.208.0/20
+		abort @outsider
 
 		# 3. The MCP endpoint: require a bearer token shaped like ours before reaching the backend
 		handle /mcp {
@@ -177,7 +179,21 @@ Request headers are a beta and not on every account. If your account has no such
 `AULES_MCP_ALLOW_QUERY_TOKEN=true` with `?token=<token>` in the URL; the token then ends up in logs, and the
 `@no_bearer` check in Caddy has to be removed because there is no `Authorization` header.
 
-## 8. Updating
+## 8. Connector icon
+
+Claude shows a custom connector with the icon of your domain's favicon, fetched through Google's favicon service
+(the `icons` field of the MCP `serverInfo` is not used for custom connectors). Google's requests do not come from
+Anthropic's ranges, which is why the icon routes are open in both Caddy and the server. Check what Google sees:
+
+```
+https://www.google.com/s2/favicons?domain=aules.example.com&sz=64
+```
+
+It must answer 200 with your logo; a 404 with a generic globe means Google cannot read `/favicon.ico`. Google and
+Claude cache the result, so the new icon can take hours to appear; if it does not, remove the connector and add it
+again.
+
+## 9. Updating
 
 Pull or copy the new code over `/opt/stacks/aulesgva-mcp` (your `.env` is not part of the repository) and rebuild:
 
@@ -189,7 +205,7 @@ docker compose up -d --build
 Dockge's Update button pulls images but does not necessarily rebuild one you built locally, so use the command above
 after a code change.
 
-## 9. If you think the token leaked
+## 10. If you think the token leaked
 
 Generate a new one, put it in `.env`, run `docker compose up -d`, then delete and re-add the Claude connector with the
 new header. Rotate your Aules password too if the `.env` itself was exposed.
