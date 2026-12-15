@@ -1,0 +1,22 @@
+# No open ports: Cloudflare Tunnel exposes the server over HTTPS. Create a tunnel in the Cloudflare Zero Trust
+# dashboard, point its public hostname to http://aulesgva-mcp:3000 and put the token in CLOUDFLARE_TUNNEL_TOKEN.
+#   docker compose -f docker-compose.cloudflared.yml up -d --build
+services:
+  aulesgva-mcp:
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      HOST: 0.0.0.0
+    expose: ['3000']
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ['no-new-privileges:true']
+
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:?set CLOUDFLARE_TUNNEL_TOKEN}
+    depends_on: [aulesgva-mcp]

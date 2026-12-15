@@ -1,0 +1,31 @@
+# Public HTTPS in one go: Caddy obtains a Let's Encrypt certificate and proxies to the MCP server.
+# Requirements: a domain pointing to this host, ports 80/443 open.
+#   MCP_DOMAIN=aules.example.com docker compose -f docker-compose.caddy.yml up -d --build
+services:
+  aulesgva-mcp:
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      HOST: 0.0.0.0
+    expose: ['3000']
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ['no-new-privileges:true']
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on: [aulesgva-mcp]
+    ports:
+      - '80:80'
+      - '443:443'
+    environment:
+      MCP_DOMAIN: ${MCP_DOMAIN:?set MCP_DOMAIN to your domain}
+    command: >
+      sh -c "printf '%s {\n  encode gzip\n  reverse_proxy aulesgva-mcp:3000\n  log {\n    output discard\n  }\n}\n' \"$$MCP_DOMAIN\" > /etc/caddy/Caddyfile && caddy run --config /etc/caddy/Caddyfile --adapter caddyfile"
+    volumes:
+      - caddy_data:/data
+
+volumes:
+  caddy_data:

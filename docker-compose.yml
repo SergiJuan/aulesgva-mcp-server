@@ -1,9 +1,16 @@
+# Simplest setup: the MCP server on 127.0.0.1:3000. Put a TLS reverse proxy in front for public access
+# (see docker-compose.caddy.yml or docs/DEPLOY.md).
 services:
-  aules-mcp:
+  aulesgva-mcp:
     build: .
+    # image: ghcr.io/sergijuan/aulesgva-mcp-server:latest   # or use the prebuilt image instead of `build`
+    container_name: aulesgva-mcp
     restart: unless-stopped
     env_file: .env
     environment:
       HOST: 0.0.0.0
     ports:
       - '127.0.0.1:3000:3000'
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ['no-new-privileges:true']
