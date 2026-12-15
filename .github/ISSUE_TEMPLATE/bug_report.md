@@ -10,4 +10,4 @@ labels: bug
 
 **Error text** (from the tool result or stderr; no tokens/passwords)
 
-**Environment**: Node version, OS, client (Claude Desktop / Code / other), Aules site
+**Environment**: Node version, OS, client (Claude, ChatGPT, Cursor, VS Code, other), Aules site

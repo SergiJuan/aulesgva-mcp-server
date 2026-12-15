@@ -27,10 +27,12 @@ aules.example.com {
 
 Always serve over HTTPS: the bearer token and your Aules data travel through it.
 
-## 4. Connect Claude
+## 4. Connect a client
 
-- **Clients that allow headers** (Claude Code, Inspector): `claude mcp add --transport http aules https://aules.example.com/mcp --header "Authorization: Bearer <token>"`.
-- **Claude on the web/mobile (custom connector)**: the UI cannot send custom headers; use the URL with the token as query: `https://aules.example.com/mcp?token=<token>`. The token then appears in proxy logs — disable URL logging for `/mcp` and rotate it if leaked.
+Pick your client in [docs/clients](clients/). In short:
+
+- **Clients that can send headers** (Claude Code, MCP Inspector, most editors): URL `https://aules.example.com/mcp` + header `Authorization: Bearer <token>`.
+- **Clients with a URL-only form** (Claude on the web/mobile, ChatGPT connectors): use `https://aules.example.com/mcp?token=<token>`. The token then appears in proxy logs — disable URL logging for `/mcp` and rotate it if leaked.
 
 ## 5. Hardening checklist
 
