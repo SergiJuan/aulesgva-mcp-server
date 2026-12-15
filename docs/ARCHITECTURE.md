@@ -59,6 +59,6 @@ account lockouts); network errors/5xx on login are retried with backoff. With on
 
 - Secrets: `.env` is mode 600 and git-ignored; no secrets in tracked files or logs; `npm audit` clean.
 - The token is only sent to the Aules origin + base path; redirects during download are refused.
-- HTTP mode: bearer token (constant-time compare), refuses non-loopback binding without it.
+- HTTP mode: bearer token (constant-time compare, min. 32 characters, checked before the body is parsed), refuses non-loopback binding without it; optional Host/IP allowlists, rate limiting and a secret-free access log.
 - Writes: off by default + confirm/preview; prompt-injection guidance in server instructions.
-- Residual risks: `?token=` URLs appear in proxy logs; with writes + local files enabled an injected prompt could upload a local file (keep both off in the cloud).
+- Residual risks: `?token=` URLs (opt-in) appear in proxy logs; with writes + local files enabled an injected prompt could upload a local file (the compose files force local files off; keep writes off in the cloud).

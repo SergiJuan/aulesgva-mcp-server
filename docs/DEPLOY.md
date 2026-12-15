@@ -146,11 +146,21 @@ Always serve over HTTPS: the bearer token and your Aules data travel through it.
 Pick your client in [docs/clients](clients/). In short:
 
 - **Clients that can send headers** (Claude Code, MCP Inspector, most editors): URL `https://aules.example.com/mcp` + header `Authorization: Bearer <token>`.
-- **URL-only forms** (Claude on the web/mobile, ChatGPT connectors): `https://aules.example.com/mcp?token=<token>`. The token then shows up in any URL logging — keep access logs off for this host and rotate the token if it leaks.
+- **Claude custom connectors**: choose _No sign-in_ and add the request header `authorization` = `Bearer <token>` (the "Request headers" section; it is a beta and not on every account).
+- **URL-only forms** (ChatGPT connectors, Claude accounts without request headers): set `AULES_MCP_ALLOW_QUERY_TOKEN=true` and use `https://aules.example.com/mcp?token=<token>`. The token then shows up in any URL logging — keep access logs off for this host and rotate the token if it leaks.
 
 ### Connector icon
 
 The server announces the project logo (`assets/logo.png`) in its MCP `serverInfo.icons` and serves it at `/favicon.ico` (multi-size), `/icon.png`, `/icon-512.png` and `/apple-touch-icon.png`, with the matching `<link rel="icon">` tags on `/`. Clients that show a connector icon use one of these. Some only read the icon when the connector is added, so remove and re-add it after deploying. To use your own image, replace the files in `assets/` (keep the names).
+
+### Extra hardening for a public hostname
+
+All optional, set in `.env`:
+
+- `AULES_MCP_ALLOWED_HOSTS=aules.example.com` rejects requests for any other Host name.
+- `AULES_MCP_ALLOWED_IPS=160.79.104.0/21,153.61.208.0/20` only lets Anthropic's outbound ranges in (see Anthropic's IP address page). Pair it with `AULES_MCP_TRUST_PROXY=<your proxy's IP>` (or `loopback`) so the real client IP behind the proxy is used; `true` is refused.
+- `AULES_MCP_RATE_LIMIT_PER_MINUTE` (default 120) throttles each client IP, including token guessing.
+- Each request is logged (IP, path, status, MCP method and tool name) without the query string, headers or arguments.
 
 ## 5. Operate it
 

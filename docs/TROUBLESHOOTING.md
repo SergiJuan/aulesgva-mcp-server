@@ -21,7 +21,15 @@ It should not: expired tokens are renewed automatically. If you see it, check th
 
 ## HTTP: 401 Unauthorized
 
-The token is wrong or missing. Send `Authorization: Bearer <token>` or `?token=<token>`.
+The token is wrong or missing. Send `Authorization: Bearer <token>`. `?token=<token>` only works with `AULES_MCP_ALLOW_QUERY_TOKEN=true`.
+
+## HTTP: 403 Forbidden or 429 Too many requests
+
+403 means the client IP is not in `AULES_MCP_ALLOWED_IPS` or the Host header is not in `AULES_MCP_ALLOWED_HOSTS`; the request log shows the IP the server saw (behind a proxy, set `AULES_MCP_TRUST_PROXY` to the proxy's IP). 429 means more than `AULES_MCP_RATE_LIMIT_PER_MINUTE` requests from one IP in a minute.
+
+## HTTP: "AULES_MCP_AUTH_TOKEN must be at least 32 characters"
+
+Generate a longer one: `openssl rand -hex 32`.
 
 ## HTTP: "Refusing to listen on a non-loopback host without AULES_MCP_AUTH_TOKEN"
 
