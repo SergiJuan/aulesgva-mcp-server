@@ -1,7 +1,7 @@
 // Regenerates docs/TOOLS.md from the live tool definitions: `npm run build && node scripts/gen-tools-doc.mjs`
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
-import { writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from '../dist/server.js';
 
 const cfg = {
@@ -47,4 +47,14 @@ for (const t of tools) {
 md +=
   '\n## Prompts\n\n' + prompts.map((p) => `- \`${p.name}\` — ${p.description}`).join('\n') + '\n';
 writeFileSync(new URL('../docs/TOOLS.md', import.meta.url), md);
+const first = (d) => d.split(/(?<=[.!?])\s/)[0].replace(/\|/g, '\\|');
+let table =
+  '| Tool | Kind | Summary |\n|---|---|---|\n' +
+  tools.map((t) => `| \`${t.name}\` | ${kind(t)} | ${first(t.description)} |`).join('\n');
+const readmeUrl = new URL('../README.md', import.meta.url);
+const readme = readFileSync(readmeUrl, 'utf8').replace(
+  /<!-- START TOOLS -->[\s\S]*<!-- END TOOLS -->/,
+  `<!-- START TOOLS -->\n${table}\n<!-- END TOOLS -->`,
+);
+writeFileSync(readmeUrl, readme);
 console.log('docs/TOOLS.md written:', tools.length, 'tools');

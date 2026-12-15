@@ -18,7 +18,8 @@
     "typecheck": "tsc --noEmit",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "inspect": "npx @modelcontextprotocol/inspector node dist/index.js"
+    "inspect": "npx @modelcontextprotocol/inspector node dist/index.js",
+    "docs": "npm run build && node scripts/gen-tools-doc.mjs"
   },
   "engines": {
     "node": ">=20"
@@ -26,9 +27,11 @@
   "license": "MIT",
   "keywords": [
     "mcp",
+    "model-context-protocol",
     "moodle",
     "aules",
-    "model-context-protocol"
+    "claude",
+    "education"
   ],
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",
@@ -45,5 +48,14 @@
     "tsx": "^4.23.16",
     "typescript": "^7.0.2",
     "vitest": "^5.1.2"
-  }
+  },
+  "author": "Sergi Juan",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/SergiJuan/aules-mcp-server.git"
+  },
+  "bugs": {
+    "url": "https://github.com/SergiJuan/aules-mcp-server/issues"
+  },
+  "homepage": "https://github.com/SergiJuan/aules-mcp-server#readme"
 }
