@@ -3,7 +3,7 @@
 **stdio (local):**
 
 ```bash
-claude mcp add aules -- node /absolute/path/to/aules-mcp-server/dist/index.js
+claude mcp add aules -- node /absolute/path/to/aulesgva-mcp-server/dist/index.js
 ```
 
 **HTTP (self-hosted, see [DEPLOY](../DEPLOY.md)):**

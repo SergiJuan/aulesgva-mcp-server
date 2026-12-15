@@ -1,11 +1,11 @@
 {
-  "name": "aules-mcp-server",
+  "name": "aulesgva-mcp-server",
   "version": "0.1.0",
   "description": "MCP server for Aules (Moodle, Generalitat Valenciana): courses, deadlines, assignments, grades, forums, messages and file submissions.",
   "type": "module",
   "main": "dist/index.js",
   "bin": {
-    "aules-mcp-server": "dist/index.js"
+    "aulesgva-mcp-server": "dist/index.js"
   },
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
@@ -52,11 +52,11 @@
   "author": "Sergi Juan",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/SergiJuan/aules-mcp-server.git"
+    "url": "git+https://github.com/SergiJuan/aulesgva-mcp-server.git"
   },
   "bugs": {
-    "url": "https://github.com/SergiJuan/aules-mcp-server/issues"
+    "url": "https://github.com/SergiJuan/aulesgva-mcp-server/issues"
   },
-  "homepage": "https://github.com/SergiJuan/aules-mcp-server#readme",
-  "mcpName": "io.github.SergiJuan/aules-mcp-server"
+  "homepage": "https://github.com/SergiJuan/aulesgva-mcp-server#readme",
+  "mcpName": "io.github.SergiJuan/aulesgva-mcp-server"
 }

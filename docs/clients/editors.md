@@ -7,7 +7,7 @@ All use **stdio** with the same command.
 ```json
 {
   "mcpServers": {
-    "aules": { "command": "node", "args": ["/absolute/path/to/aules-mcp-server/dist/index.js"] }
+    "aules": { "command": "node", "args": ["/absolute/path/to/aulesgva-mcp-server/dist/index.js"] }
   }
 }
 ```
@@ -20,7 +20,7 @@ All use **stdio** with the same command.
     "aules": {
       "type": "stdio",
       "command": "node",
-      "args": ["/absolute/path/to/aules-mcp-server/dist/index.js"]
+      "args": ["/absolute/path/to/aulesgva-mcp-server/dist/index.js"]
     }
   }
 }

@@ -21,7 +21,7 @@ export function createHttpApp(client: MoodleClient, cfg: Config) {
   const drafts = new Map<number, string[]>();
 
   app.get('/health', (_req, res) => {
-    res.json({ status: 'ok', name: 'aules-mcp-server', version: SERVER_VERSION });
+    res.json({ status: 'ok', name: 'aulesgva-mcp-server', version: SERVER_VERSION });
   });
 
   const auth: express.RequestHandler = (req, res, next) => {

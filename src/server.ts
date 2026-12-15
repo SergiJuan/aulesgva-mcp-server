@@ -30,7 +30,7 @@ export function createServer(
   drafts: Ctx['drafts'] = new Map(),
 ): McpServer {
   const server = new McpServer(
-    { name: 'aules-mcp-server', version: SERVER_VERSION },
+    { name: 'aulesgva-mcp-server', version: SERVER_VERSION },
     { instructions: INSTRUCTIONS },
   );
   registerAllTools(server, { client, cfg, drafts });

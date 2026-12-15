@@ -5,6 +5,7 @@ All notable changes are documented here. Format based on [Keep a Changelog](http
 ## [Unreleased]
 
 ### Changed
+- Project renamed to `aulesgva-mcp-server`.
 
 - README and docs are now client-agnostic, with setup guides per client in `docs/clients/` (Claude Desktop, Claude Code, ChatGPT, editors, generic).
 - Added `mcpName` for the MCP Registry.

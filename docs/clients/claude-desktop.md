@@ -13,7 +13,7 @@ Transport: **stdio** (runs on your machine, nothing is exposed to the internet).
   "mcpServers": {
     "aules": {
       "command": "node",
-      "args": ["/absolute/path/to/aules-mcp-server/dist/index.js"]
+      "args": ["/absolute/path/to/aulesgva-mcp-server/dist/index.js"]
     }
   }
 }

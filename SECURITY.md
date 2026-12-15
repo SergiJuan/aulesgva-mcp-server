@@ -3,7 +3,7 @@
 ## Reporting a vulnerability
 
 Please **do not open a public issue** for security problems. Use GitHub's private
-[Security advisories](https://github.com/SergiJuan/aules-mcp-server/security/advisories/new) for this repository.
+[Security advisories](https://github.com/SergiJuan/aulesgva-mcp-server/security/advisories/new) for this repository.
 
 ## Threat model in short
 
