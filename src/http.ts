@@ -31,11 +31,14 @@ export function createHttpApp(client: MoodleClient, cfg: Config) {
     };
   app.get('/favicon.ico', asset('favicon.ico', 'image/x-icon'));
   app.get('/icon.png', asset('icon-256.png', 'image/png'));
+  app.get('/icon-512.png', asset('icon-512.png', 'image/png'));
+  app.get('/apple-touch-icon.png', asset('apple-touch-icon.png', 'image/png'));
+  app.get('/apple-touch-icon-precomposed.png', asset('apple-touch-icon.png', 'image/png'));
   app.get('/', (_req, res) => {
     res
       .type('html')
       .send(
-        `<!doctype html><meta charset="utf-8"><title>Aules MCP</title><link rel="icon" href="/favicon.ico">` +
+        `<!doctype html><meta charset="utf-8"><title>Aules MCP</title><link rel="icon" href="/favicon.ico" sizes="any"><link rel="icon" type="image/png" sizes="256x256" href="/icon.png"><link rel="apple-touch-icon" href="/apple-touch-icon.png"><meta property="og:title" content="aulesgva-mcp-server"><meta property="og:image" content="/icon-512.png">` +
           `<body style="font-family:system-ui;text-align:center;margin-top:12vh"><img src="/icon.png" width="120" alt="">` +
           `<h1>aulesgva-mcp-server</h1><p>MCP endpoint: <code>POST /mcp</code> &middot; <a href="/health">health</a> &middot; ` +
           `<a href="https://github.com/SergiJuan/aulesgva-mcp-server">source</a></p>`,

@@ -14,16 +14,19 @@ export function readAsset(name: string): Buffer | undefined {
   }
 }
 
-/** The server icon as an MCP `icons` entry (data URI, so clients need no extra request). */
+/** The server icon (the project logo) as MCP `icons` entries, embedded as data URIs. */
 export function serverIcons() {
-  const png = readAsset('icon-128.png');
-  return png
-    ? [
-        {
-          src: `data:image/png;base64,${png.toString('base64')}`,
-          mimeType: 'image/png',
-          sizes: ['128x128'],
-        },
-      ]
-    : undefined;
+  const icons = [64, 128].flatMap((size) => {
+    const png = readAsset(`icon-${size}.png`);
+    return png
+      ? [
+          {
+            src: `data:image/png;base64,${png.toString('base64')}`,
+            mimeType: 'image/png',
+            sizes: [`${size}x${size}`],
+          },
+        ]
+      : [];
+  });
+  return icons.length ? icons : undefined;
 }

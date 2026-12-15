@@ -62,6 +62,7 @@ describe('http transport', () => {
     for (const [path, type] of [
       ['/favicon.ico', 'image/x-icon'],
       ['/icon.png', 'image/png'],
+      ['/apple-touch-icon.png', 'image/png'],
       ['/', 'text/html'],
     ] as const) {
       const r = await fetch(url + path);
