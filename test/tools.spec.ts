@@ -19,6 +19,7 @@ const baseCfg: Config = {
   logLevel: 'silent',
   allowQueryToken: false,
   allowedHosts: [],
+  allowedIps: [],
 };
 
 const assignment = {

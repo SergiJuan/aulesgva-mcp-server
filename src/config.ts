@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { homedir } from 'node:os';
 import path from 'node:path';
+import { parseIpList, parseTrustProxy } from './http-security.js';
 
 const bool = (def: boolean) =>
   z
@@ -30,6 +31,8 @@ const schema = z.object({
   AULES_MCP_AUTH_TOKEN: z.string().optional(),
   AULES_MCP_ALLOW_QUERY_TOKEN: bool(false),
   AULES_MCP_ALLOWED_HOSTS: z.string().optional(),
+  AULES_MCP_ALLOWED_IPS: z.string().optional(),
+  AULES_MCP_TRUST_PROXY: z.string().optional(),
   LOG_LEVEL: z.enum(['debug', 'info', 'warn', 'error', 'silent']).default('info'),
 });
 
@@ -51,6 +54,10 @@ export interface Config {
   allowQueryToken: boolean;
   /** Host header names accepted by the HTTP server (DNS rebinding protection). Empty = no check. */
   allowedHosts: string[];
+  /** Client IPs/CIDR ranges allowed to connect (e.g. Anthropic's outbound ranges). Empty = no filter. */
+  allowedIps: string[];
+  /** Express `trust proxy` value (e.g. `loopback` or the reverse proxy's IP) so the real client IP is used. */
+  trustProxy?: string;
   logLevel: 'debug' | 'info' | 'warn' | 'error' | 'silent';
 }
 
@@ -101,6 +108,8 @@ export function loadConfig(
     authToken: e.AULES_MCP_AUTH_TOKEN || undefined,
     allowQueryToken: e.AULES_MCP_ALLOW_QUERY_TOKEN,
     allowedHosts: parseHostList(e.AULES_MCP_ALLOWED_HOSTS),
+    allowedIps: parseIpList(e.AULES_MCP_ALLOWED_IPS),
+    trustProxy: parseTrustProxy(e.AULES_MCP_TRUST_PROXY),
     logLevel: e.LOG_LEVEL,
   };
 }

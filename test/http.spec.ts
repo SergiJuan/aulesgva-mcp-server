@@ -19,6 +19,7 @@ const cfg = {
   authToken: 'secret-token',
   allowQueryToken: false,
   allowedHosts: [],
+  allowedIps: [],
 } as Config;
 
 describe('http transport', () => {

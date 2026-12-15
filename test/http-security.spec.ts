@@ -1,0 +1,147 @@
+import { describe, expect, it } from 'vitest';
+import express from 'express';
+import http from 'node:http';
+import type { AddressInfo } from 'node:net';
+import {
+  ipAllowlist,
+  isValidCidrOrIp,
+  normalizeIp,
+  parseIpList,
+  parseTrustProxy,
+} from '../src/http-security.js';
+import { createHttpApp } from '../src/http.js';
+import type { Config } from '../src/config.js';
+import type { MoodleClient } from '../src/moodle/client.js';
+
+describe('normalizeIp', () => {
+  it('unwraps IPv4-mapped IPv6 and keeps other values', () => {
+    expect(normalizeIp('::ffff:160.79.104.10')).toBe('160.79.104.10');
+    expect(normalizeIp('2001:db8::1')).toBe('2001:db8::1');
+    expect(normalizeIp(undefined)).toBe('');
+  });
+});
+
+describe('isValidCidrOrIp / parseIpList', () => {
+  it.each(['10.0.0.1', '160.79.104.0/21', '::1', '2001:db8::/32', '10.0.0.0/0'])(
+    'accepts %s',
+    (v) => {
+      expect(isValidCidrOrIp(v)).toBe(true);
+    },
+  );
+
+  it.each(['999.1.1.1', '10.0.0.0/33', '10.0.0.0/a', '10.0.0.0/8/1', '::1/129', 'example.com', ''])(
+    'rejects "%s"',
+    (v) => {
+      expect(isValidCidrOrIp(v)).toBe(false);
+    },
+  );
+
+  it('parses a comma-separated list and throws on the first bad entry', () => {
+    expect(parseIpList(' 160.79.104.0/21 , 153.61.208.0/20,,')).toEqual([
+      '160.79.104.0/21',
+      '153.61.208.0/20',
+    ]);
+    expect(parseIpList(undefined)).toEqual([]);
+    expect(() => parseIpList('10.0.0.1,nope')).toThrow(
+      /Invalid entry in AULES_MCP_ALLOWED_IPS: "nope"/,
+    );
+  });
+});
+
+describe('parseTrustProxy', () => {
+  it('accepts keywords, IPs and CIDR ranges', () => {
+    expect(parseTrustProxy('loopback')).toBe('loopback');
+    expect(parseTrustProxy(' 192.168.1.10 , 10.0.0.0/8 ')).toBe('192.168.1.10,10.0.0.0/8');
+    expect(parseTrustProxy('')).toBeUndefined();
+    expect(parseTrustProxy(undefined)).toBeUndefined();
+  });
+
+  it.each(['true', 'TRUE', '1', 'everyone'])('rejects "%s"', (v) => {
+    expect(() => parseTrustProxy(v)).toThrow(/not "true"/);
+  });
+});
+
+/** An app whose client IP is forced, so the middleware can be tested without real peers. */
+async function withIp(ip: string | undefined, entries: string[]) {
+  const app = express();
+  app.use((req, _res, next) => {
+    Object.defineProperty(req, 'ip', { value: ip });
+    next();
+  });
+  app.use(ipAllowlist(entries));
+  app.get('/', (_req, res) => void res.json({ ok: true }));
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise((r) => server.once('listening', r));
+  const { port } = server.address() as AddressInfo;
+  const res = await fetch(`http://127.0.0.1:${port}/`);
+  server.close();
+  return res.status;
+}
+
+describe('ipAllowlist', () => {
+  const entries = ['160.79.104.0/21', '10.0.0.7', '2001:db8::/32'];
+
+  it.each(['160.79.104.0', '160.79.111.255', '10.0.0.7', '2001:db8::5', '::ffff:160.79.104.9'])(
+    'allows %s',
+    async (ip) => {
+      expect(await withIp(ip, entries)).toBe(200);
+    },
+  );
+
+  it.each(['160.79.112.1', '160.79.103.255', '10.0.0.8', '2001:db9::1', 'not-an-ip', undefined])(
+    'rejects %s with 403',
+    async (ip) => {
+      expect(await withIp(ip, entries)).toBe(403);
+    },
+  );
+
+  it('always allows loopback (local health checks)', async () => {
+    expect(await withIp('127.0.0.1', entries)).toBe(200);
+    expect(await withIp('::1', entries)).toBe(200);
+  });
+});
+
+describe('IP allowlist through the HTTP app', () => {
+  const cfg = {
+    baseUrl: 'x',
+    service: 's',
+    timezone: 'UTC',
+    allowWrites: false,
+    allowLocalFiles: false,
+    downloadDir: '/tmp',
+    maxInlineBytes: 1,
+    host: '127.0.0.1',
+    port: 0,
+    logLevel: 'silent',
+    allowQueryToken: false,
+    allowedHosts: [],
+    allowedIps: ['160.79.104.0/21'],
+    trustProxy: 'loopback',
+  } as Config;
+
+  const status = (port: number, forwardedFor?: string) =>
+    new Promise<number>((resolve, reject) => {
+      const headers: Record<string, string> = forwardedFor
+        ? { 'x-forwarded-for': forwardedFor }
+        : {};
+      const req = http.request({ host: '127.0.0.1', port, path: '/health', headers }, (res) => {
+        res.resume();
+        resolve(res.statusCode ?? 0);
+      });
+      req.on('error', reject);
+      req.end();
+    });
+
+  it('uses the client IP from the trusted proxy header', async () => {
+    const server = createHttpApp({} as MoodleClient, cfg).listen(0, '127.0.0.1');
+    await new Promise((r) => server.once('listening', r));
+    const { port } = server.address() as AddressInfo;
+    expect(await status(port, '160.79.104.20')).toBe(200);
+    expect(await status(port, '203.0.113.9')).toBe(403);
+    // A client cannot pose as an allowed IP by appending to the header: the proxy-side entry wins.
+    expect(await status(port, '160.79.104.20, 203.0.113.9')).toBe(403);
+    // No header: the peer itself is loopback (health check).
+    expect(await status(port)).toBe(200);
+    server.close();
+  });
+});

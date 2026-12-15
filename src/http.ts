@@ -7,6 +7,7 @@ import type { MoodleClient } from './moodle/client.js';
 import { createServer, SERVER_VERSION } from './server.js';
 import { log } from './util/log.js';
 import { readAsset } from './assets.js';
+import { ipAllowlist } from './http-security.js';
 
 const isLoopback = (h: string) => ['127.0.0.1', 'localhost', '::1'].includes(h);
 
@@ -25,6 +26,8 @@ export function safeEqual(a: string, b: string): boolean {
 export function createHttpApp(client: MoodleClient, cfg: Config) {
   const app = express();
   app.disable('x-powered-by');
+  if (cfg.trustProxy !== undefined) app.set('trust proxy', cfg.trustProxy);
+  if (cfg.allowedIps.length > 0) app.use(ipAllowlist(cfg.allowedIps));
   if (cfg.allowedHosts.length > 0) {
     app.use(hostHeaderValidation([...LOOPBACK_HOSTNAMES, ...cfg.allowedHosts]));
   }
