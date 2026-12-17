@@ -154,24 +154,25 @@ Built-in prompts: `aules_whats_pending`, `aules_weekly_plan`, `aules_course_repo
 
 Set in `.env` or as environment variables. Full template: [.env.example](.env.example).
 
-| Variable                          | Default                         | Description                                                                         |
-| --------------------------------- | ------------------------------- | ----------------------------------------------------------------------------------- |
-| `AULES_BASE_URL`                  | `https://aules.edu.gva.es/fp`   | Moodle site root                                                                    |
-| `AULES_USER` / `AULES_PASSWORD`   | –                               | Your login. Exchanged for a token, renewed automatically                            |
-| `AULES_TOKEN`                     | –                               | Alternative to user/password (cannot auto-renew)                                    |
-| `AULES_ALLOW_WRITES`              | `false`                         | Enables upload/submit/post/message tools                                            |
-| `AULES_ALLOW_LOCAL_FILES`         | `true` (stdio) / `false` (HTTP) | Read local paths for upload, save downloads                                         |
-| `AULES_DOWNLOAD_DIR`              | `~/aules-downloads`             | Where downloaded files are saved                                                    |
-| `AULES_MAX_INLINE_BYTES`          | `5242880`                       | Largest file returned inline to the assistant                                       |
-| `AULES_TIMEZONE`                  | `Europe/Madrid`                 | Date display                                                                        |
-| `AULES_MCP_AUTH_TOKEN`            | –                               | Bearer token for HTTP mode (**required** off-loopback, min. 32 chars)               |
-| `AULES_MCP_ALLOW_QUERY_TOKEN`     | `false`                         | Also accept `?token=` in the URL (it ends up in proxy logs)                         |
-| `AULES_MCP_ALLOWED_HOSTS`         | –                               | Comma-separated Host names accepted (DNS-rebinding protection)                      |
-| `AULES_MCP_ALLOWED_IPS`           | –                               | Comma-separated client IPs/CIDR ranges allowed to connect                           |
-| `AULES_MCP_TRUST_PROXY`           | –                               | `loopback` or your reverse proxy's IP, so the real client IP is used (never `true`) |
-| `AULES_MCP_RATE_LIMIT_PER_MINUTE` | `120`                           | Max HTTP requests per client IP per minute                                          |
-| `HOST` / `PORT`                   | `127.0.0.1` / `3000`            | HTTP bind address                                                                   |
-| `LOG_LEVEL`                       | `info`                          | `debug` \| `info` \| `warn` \| `error` \| `silent` (to stderr)                      |
+| Variable                          | Default                         | Description                                                                                      |
+| --------------------------------- | ------------------------------- | ------------------------------------------------------------------------------------------------ |
+| `AULES_BASE_URL`                  | `https://aules.edu.gva.es/fp`   | Moodle site root                                                                                 |
+| `AULES_USER` / `AULES_PASSWORD`   | –                               | Your login. Exchanged for a token, renewed automatically                                         |
+| `AULES_TOKEN`                     | –                               | Alternative to user/password (cannot auto-renew)                                                 |
+| `AULES_ALLOW_WRITES`              | `false`                         | Enables upload/submit/post/message tools                                                         |
+| `AULES_HIDE_GENERAL_SECTION`      | `true`                          | Hides the "General" section (section 0) of every course, and all its activities, from every tool |
+| `AULES_ALLOW_LOCAL_FILES`         | `true` (stdio) / `false` (HTTP) | Read local paths for upload, save downloads                                                      |
+| `AULES_DOWNLOAD_DIR`              | `~/aules-downloads`             | Where downloaded files are saved                                                                 |
+| `AULES_MAX_INLINE_BYTES`          | `5242880`                       | Largest file returned inline to the assistant                                                    |
+| `AULES_TIMEZONE`                  | `Europe/Madrid`                 | Date display                                                                                     |
+| `AULES_MCP_AUTH_TOKEN`            | –                               | Bearer token for HTTP mode (**required** off-loopback, min. 32 chars)                            |
+| `AULES_MCP_ALLOW_QUERY_TOKEN`     | `false`                         | Also accept `?token=` in the URL (it ends up in proxy logs)                                      |
+| `AULES_MCP_ALLOWED_HOSTS`         | –                               | Comma-separated Host names accepted (DNS-rebinding protection)                                   |
+| `AULES_MCP_ALLOWED_IPS`           | –                               | Comma-separated client IPs/CIDR ranges allowed to connect                                        |
+| `AULES_MCP_TRUST_PROXY`           | –                               | `loopback` or your reverse proxy's IP, so the real client IP is used (never `true`)              |
+| `AULES_MCP_RATE_LIMIT_PER_MINUTE` | `120`                           | Max HTTP requests per client IP per minute                                                       |
+| `HOST` / `PORT`                   | `127.0.0.1` / `3000`            | HTTP bind address                                                                                |
+| `LOG_LEVEL`                       | `info`                          | `debug` \| `info` \| `warn` \| `error` \| `silent` (to stderr)                                   |
 
 ---
 

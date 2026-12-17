@@ -6,6 +6,7 @@ All notable changes are documented here. Format based on [Keep a Changelog](http
 
 ### Added
 
+- `AULES_HIDE_GENERAL_SECTION` (default on): the "General" section (section 0) of every course and everything in it is removed in the Moodle client, so no tool (including `aules_ws_call` and file downloads) can return it.
 - Server icon (the project logo) and website in the MCP `serverInfo`, plus a multi-size `/favicon.ico`, `/icon.png`, `/icon-512.png`, `/apple-touch-icon.png` and a landing page in HTTP mode.
 - Docker: hardened image, Compose variants for Caddy (HTTPS) and Cloudflare Tunnel, GHCR publishing workflow and a container smoke test in CI.
 - `docs/TROUBLESHOOTING.md` and a full deployment guide (Docker, systemd, nginx/Caddy/Traefik).
