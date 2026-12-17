@@ -111,6 +111,7 @@ describe('IP allowlist through the HTTP app', () => {
     timezone: 'UTC',
     allowWrites: false,
     allowLocalFiles: false,
+    hideGeneralSection: true,
     downloadDir: '/tmp',
     maxInlineBytes: 1,
     host: '127.0.0.1',

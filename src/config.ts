@@ -19,6 +19,7 @@ const schema = z.object({
   AULES_SERVICE: z.string().default('moodle_mobile_app'),
   AULES_TIMEZONE: z.string().default('Europe/Madrid'),
   AULES_ALLOW_WRITES: bool(false),
+  AULES_HIDE_GENERAL_SECTION: bool(true),
   AULES_ALLOW_LOCAL_FILES: z.string().optional(),
   AULES_DOWNLOAD_DIR: z.string().default('~/aules-downloads'),
   AULES_MAX_INLINE_BYTES: z.coerce
@@ -45,6 +46,8 @@ export interface Config {
   service: string;
   timezone: string;
   allowWrites: boolean;
+  /** Hide the "General" section (section 0) of every course, and everything in it, from all tools. */
+  hideGeneralSection: boolean;
   allowLocalFiles: boolean;
   downloadDir: string;
   maxInlineBytes: number;
@@ -103,6 +106,7 @@ export function loadConfig(
     service: e.AULES_SERVICE,
     timezone: e.AULES_TIMEZONE,
     allowWrites: e.AULES_ALLOW_WRITES,
+    hideGeneralSection: e.AULES_HIDE_GENERAL_SECTION,
     allowLocalFiles: truthy(e.AULES_ALLOW_LOCAL_FILES, mode === 'stdio'),
     downloadDir: path.resolve(dl),
     maxInlineBytes: e.AULES_MAX_INLINE_BYTES,

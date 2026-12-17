@@ -12,6 +12,7 @@ const baseCfg: Config = {
   timezone: 'Europe/Madrid',
   allowWrites: true,
   allowLocalFiles: false,
+  hideGeneralSection: true,
   downloadDir: '/tmp/x',
   maxInlineBytes: 1000,
   host: '127.0.0.1',

@@ -1,6 +1,15 @@
 import { flattenParams, type Param } from './params.js';
 import { MoodleError } from './errors.js';
-import { Semaphore } from '../util/semaphore.js';
+import { Semaphore, mapLimit } from '../util/semaphore.js';
+import {
+  collectBlocked,
+  emptyBlocked,
+  isBlockedFileUrl,
+  paramsTouchBlocked,
+  pruneBlocked,
+  stripGeneralSection,
+  type Blocked,
+} from './general-filter.js';
 import { log } from '../util/log.js';
 import type { Config } from '../config.js';
 
@@ -26,6 +35,14 @@ export interface Downloaded {
 
 const AUTH_ERRORS = new Set(['invalidtoken', 'expiredtoken', 'requireloginerror']);
 
+/** Functions that never return course modules (and are needed to build the block list itself). */
+const NO_MODULE_DATA = new Set([
+  'core_webservice_get_site_info',
+  'core_course_get_enrolled_courses_by_timeline_classification',
+  'core_enrol_get_users_courses',
+]);
+const BLOCKED_TTL_MS = 5 * 60_000;
+
 /**
  * Thin client over Moodle's mobile web service (REST + JSON).
  * Handles token acquisition/refresh, PHP-style param encoding, error mapping,
@@ -36,9 +53,13 @@ export class MoodleClient {
   private loginInFlight?: Promise<string>;
   private readonly limiter = new Semaphore(4);
   private cachedUserId?: number;
+  private blocked: Blocked = emptyBlocked();
+  private blockedAt = 0;
+  private blockedInFlight?: Promise<void>;
 
   constructor(
-    private readonly cfg: Pick<Config, 'baseUrl' | 'user' | 'password' | 'token' | 'service'>,
+    private readonly cfg: Pick<Config, 'baseUrl' | 'user' | 'password' | 'token' | 'service'> &
+      Partial<Pick<Config, 'hideGeneralSection'>>,
     private readonly fetchImpl: Fetch = fetch,
   ) {
     this.token = cfg.token;
@@ -129,8 +150,73 @@ export class MoodleClient {
     }
   }
 
-  /** Call a Moodle web service function. */
+  /**
+   * Call a Moodle web service function. Unless disabled, the "General" section (section 0) of
+   * every course and everything inside it is removed from the result before it is returned.
+   */
   async call<T = unknown>(wsfunction: string, params: Record<string, Param> = {}): Promise<T> {
+    if (!this.cfg.hideGeneralSection) return this.rawCall<T>(wsfunction, params);
+    if (wsfunction === 'core_course_get_contents') {
+      const secs = await this.rawCall(wsfunction, params);
+      collectBlocked(secs, this.blocked);
+      return stripGeneralSection(secs) as T;
+    }
+    if (NO_MODULE_DATA.has(wsfunction)) return this.rawCall<T>(wsfunction, params);
+    await this.loadBlocked();
+    if (paramsTouchBlocked(params as Record<string, unknown>, this.blocked))
+      throw new MoodleError(
+        'That activity is in the hidden "General" section of its course.',
+        'hiddensection',
+        wsfunction,
+      );
+    return pruneBlocked(await this.rawCall<T>(wsfunction, params), this.blocked);
+  }
+
+  /** Learn which activities live in section 0 of the user's courses (cached for a few minutes). */
+  private async loadBlocked(): Promise<void> {
+    if (Date.now() - this.blockedAt < BLOCKED_TTL_MS) return;
+    this.blockedInFlight ??= this.refreshBlocked().finally(
+      () => (this.blockedInFlight = undefined),
+    );
+    return this.blockedInFlight;
+  }
+
+  private async refreshBlocked(): Promise<void> {
+    try {
+      const r = await this.rawCall<{ courses: Array<{ id: number }> }>(
+        'core_course_get_enrolled_courses_by_timeline_classification',
+        { classification: 'all', limit: 0 },
+      );
+      const fresh = emptyBlocked();
+      await mapLimit(r.courses, 4, async (c) => {
+        try {
+          collectBlocked(await this.rawCall('core_course_get_contents', { courseid: c.id }), fresh);
+        } catch (e) {
+          log.warn('could not read a course to find its General section', {
+            course: c.id,
+            message: (e as Error).message,
+          });
+        }
+      });
+      // Never forget what we already knew: ids stay blocked even if a refresh partly fails.
+      for (const k of ['cmids', 'instances', 'contexts'] as const)
+        for (const v of this.blocked[k] as Set<never>) (fresh[k] as Set<never>).add(v);
+      this.blocked = fresh;
+      this.blockedAt = Date.now();
+    } catch (e) {
+      // Fail closed: without the block list nothing may be returned.
+      if (e instanceof MoodleError) throw e;
+      throw new MoodleError(
+        `Could not work out which activities are in the General section: ${(e as Error).message}`,
+        'hiddensection_unknown',
+      );
+    }
+  }
+
+  private async rawCall<T = unknown>(
+    wsfunction: string,
+    params: Record<string, Param> = {},
+  ): Promise<T> {
     return this.authed(async (token) => {
       const body = new URLSearchParams([
         ['wstoken', token],
@@ -203,6 +289,14 @@ export class MoodleClient {
       !target.pathname.startsWith(base.pathname.replace(/\/$/, '') + '/')
     ) {
       throw new MoodleError('Refusing to send the token to a host other than Aules.', 'badurl');
+    }
+    if (this.cfg.hideGeneralSection) {
+      await this.loadBlocked();
+      if (isBlockedFileUrl(fileurl, this.blocked))
+        throw new MoodleError(
+          'That file is in the hidden "General" section of its course.',
+          'hiddensection',
+        );
     }
     return this.authed(async (token) => {
       const url = new URL(fileurl);

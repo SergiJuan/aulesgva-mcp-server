@@ -103,7 +103,7 @@ export function register(server: McpServer, ctx: Ctx) {
         .number()
         .int()
         .optional()
-        .describe('Only the section with this number (0 = general).'),
+        .describe('Only the section with this number. Section 0 (General) is always hidden.'),
       hidden: z.boolean().default(false).describe('Also show activities the user cannot see.'),
       with_files: z.boolean().default(true).describe('Include attached file names/sizes/urls.'),
     },
